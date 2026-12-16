@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dataset files
+data/raw/*
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+
+# Videos and images
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.zip
+
+# Model weights
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# Training outputs
+runs/
+wandb/
+mlruns/
+
+# Node
+node_modules/
+dist/
+build/
+
+# VS Code local settings
+.vscode/*
+!.vscode/extensions.json
+
+# Logs and temporary files
+*.log
+.DS_Store
