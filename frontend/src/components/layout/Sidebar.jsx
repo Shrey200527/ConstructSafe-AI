@@ -1,0 +1,78 @@
+import Icon from './Icon.jsx'
+
+const navigationGroups = [
+  {
+    label: 'WORKSPACE',
+    items: [
+      { label: 'Overview', icon: 'overview' },
+      { label: 'Video Analysis', icon: 'video' },
+      { label: 'Incident Center', icon: 'incidents' },
+      { label: 'Zone Configuration', icon: 'zones' },
+    ],
+  },
+  {
+    label: 'INSIGHTS',
+    items: [
+      { label: 'Safety Analytics', icon: 'analytics' },
+      { label: 'Reports', icon: 'reports' },
+    ],
+  },
+]
+
+function Sidebar({ activePage, onNavigate }) {
+  return (
+    <aside className="sidebar" aria-label="Application sidebar">
+      <div className="brand-lockup">
+        <span className="brand-mark">
+          <Icon name="shield" size={23} />
+        </span>
+        <span className="brand-name">
+          <strong>ConstructSafe</strong>
+          <span>AI SAFETY INTELLIGENCE</span>
+        </span>
+      </div>
+
+      <nav className="sidebar-nav" aria-label="Main navigation">
+        {navigationGroups.map((group) => (
+          <div className="nav-group" key={group.label}>
+            <p className="nav-group-label">{group.label}</p>
+            {group.items.map((item) => (
+              <button
+                aria-current={activePage === item.label ? 'page' : undefined}
+                className={`nav-item${activePage === item.label ? ' is-active' : ''}`}
+                key={item.label}
+                onClick={() => onNavigate(item.label)}
+                type="button"
+              >
+                <Icon name={item.icon} size={19} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        <div className="nav-group nav-group-settings">
+          <p className="nav-group-label">PREFERENCES</p>
+          <button
+            aria-current={activePage === 'Settings' ? 'page' : undefined}
+            className={`nav-item${activePage === 'Settings' ? ' is-active' : ''}`}
+            onClick={() => onNavigate('Settings')}
+            type="button"
+          >
+            <Icon name="settings" size={19} />
+            <span>Settings</span>
+          </button>
+        </div>
+      </nav>
+
+      <div className="sidebar-workspace">
+        <span className="workspace-avatar" aria-hidden="true">CS</span>
+        <span className="workspace-copy">
+          <strong>Demo workspace</strong>
+          <span>Preview environment</span>
+        </span>
+      </div>
+    </aside>
+  )
+}
+
+export default Sidebar
