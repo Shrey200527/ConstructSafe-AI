@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "notes": [
+    "Example configuration only; review thresholds and severity policy with the project mentor.",
+    "Zone polygons use normalized coordinates in the [0, 1] range.",
+    "No penalty or severity value in this file is a certified safety standard."
+  ],
+  "zones": [
+    {
+      "zone_id": "ZONE_A",
+      "name": "Example Restricted Zone",
+      "zone_type": "RESTRICTED",
+      "criticality": "HIGH",
+      "polygon": [[0.15, 0.20], [0.70, 0.20], [0.75, 0.80], [0.20, 0.85]]
+    },
+    {
+      "zone_id": "MACHINE_EXCAVATOR_01",
+      "name": "Example Excavator Danger Region",
+      "zone_type": "MACHINERY_DANGER",
+      "criticality": "HIGH",
+      "polygon": [[0.35, 0.35], [0.65, 0.35], [0.70, 0.70], [0.30, 0.70]]
+    }
+  ],
+  "temporal": {
+    "default_min_duration_sec": 1.0,
+    "default_min_observations": 3,
+    "default_min_confidence": 0.50,
+    "max_gap_sec": 1.0,
+    "cooldown_sec": 5.0
+  },
+  "severity_defaults": {
+    "NO_HELMET": "MEDIUM",
+    "NO_VEST": "MEDIUM",
+    "RESTRICTED_ZONE_INTRUSION": "HIGH",
+    "UNSAFE_PROXIMITY": "HIGH",
+    "FALL_LIKE_EVENT": "CRITICAL"
+  },
+  "scoring_example_penalties": {
+    "NO_HELMET": 8.0,
+    "NO_VEST": 5.0,
+    "RESTRICTED_ZONE_INTRUSION": 8.0,
+    "UNSAFE_PROXIMITY": 10.0,
+    "FALL_LIKE_EVENT": 15.0
+  }
+}
