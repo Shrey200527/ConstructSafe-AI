@@ -1,0 +1,443 @@
+{
+  "video_id": "VID_001",
+  "source_video": "testing_video_1.mp4",
+  "bbox_format": "xyxy_pixels",
+  "frames": [
+    {
+      "frame_index": 0,
+      "timestamp_sec": 0.0,
+      "detections": [
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            10.67,
+            308.7,
+            85.66,
+            373.85
+          ],
+          "confidence": 0.8941
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            294.05,
+            251.49,
+            480.0,
+            552.04
+          ],
+          "confidence": 0.8163
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            0.75,
+            305.92,
+            113.71,
+            688.79
+          ],
+          "confidence": 0.7379
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            443.42,
+            209.94,
+            479.29,
+            241.26
+          ],
+          "confidence": 0.6895
+        }
+      ]
+    },
+    {
+      "frame_index": 76,
+      "timestamp_sec": 2.533,
+      "detections": [
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            370.89,
+            182.19,
+            474.61,
+            474.26
+          ],
+          "confidence": 0.9017
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            170.66,
+            195.51,
+            240.83,
+            263.03
+          ],
+          "confidence": 0.882
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            173.13,
+            197.33,
+            339.74,
+            580.2
+          ],
+          "confidence": 0.8348
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            397.17,
+            185.51,
+            452.14,
+            230.39
+          ],
+          "confidence": 0.8317
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            257.75,
+            215.38,
+            296.37,
+            248.66
+          ],
+          "confidence": 0.794
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            340.03,
+            184.08,
+            378.84,
+            216.01
+          ],
+          "confidence": 0.703
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            317.85,
+            184.69,
+            400.94,
+            406.08
+          ],
+          "confidence": 0.6955
+        },
+        {
+          "class": "vest",
+          "bbox_xyxy": [
+            398.03,
+            247.31,
+            471.38,
+            350.91
+          ],
+          "confidence": 0.432
+        }
+      ]
+    },
+    {
+      "frame_index": 152,
+      "timestamp_sec": 5.067,
+      "detections": [
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            81.72,
+            132.22,
+            180.13,
+            198.73
+          ],
+          "confidence": 0.9066
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            304.66,
+            102.68,
+            472.29,
+            349.13
+          ],
+          "confidence": 0.8443
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            376.73,
+            107.88,
+            426.61,
+            153.7
+          ],
+          "confidence": 0.8436
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            8.71,
+            136.12,
+            410.43,
+            692.78
+          ],
+          "confidence": 0.7515
+        },
+        {
+          "class": "vest",
+          "bbox_xyxy": [
+            358.64,
+            159.93,
+            442.85,
+            282.01
+          ],
+          "confidence": 0.686
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            0.49,
+            188.95,
+            85.67,
+            600.51
+          ],
+          "confidence": 0.394
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            447.97,
+            104.26,
+            480.0,
+            352.5
+          ],
+          "confidence": 0.3802
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            55.88,
+            130.06,
+            287.92,
+            591.29
+          ],
+          "confidence": 0.3029
+        }
+      ]
+    },
+    {
+      "frame_index": 229,
+      "timestamp_sec": 7.633,
+      "detections": [
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            0.39,
+            245.71,
+            86.12,
+            317.98
+          ],
+          "confidence": 0.8884
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            328.56,
+            252.04,
+            480.0,
+            531.83
+          ],
+          "confidence": 0.8866
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            0.71,
+            240.09,
+            100.54,
+            837.82
+          ],
+          "confidence": 0.5723
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            28.8,
+            335.84,
+            93.25,
+            402.0
+          ],
+          "confidence": 0.5695
+        }
+      ]
+    },
+    {
+      "frame_index": 305,
+      "timestamp_sec": 10.167,
+      "detections": [
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            293.18,
+            279.89,
+            467.51,
+            494.9
+          ],
+          "confidence": 0.8832
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            66.16,
+            292.32,
+            138.3,
+            356.65
+          ],
+          "confidence": 0.8802
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            293.47,
+            297.5,
+            373.02,
+            363.82
+          ],
+          "confidence": 0.8165
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            0.26,
+            287.54,
+            140.32,
+            494.83
+          ],
+          "confidence": 0.7633
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            386.72,
+            278.37,
+            427.43,
+            306.71
+          ],
+          "confidence": 0.6622
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            1.04,
+            287.44,
+            142.71,
+            760.57
+          ],
+          "confidence": 0.5679
+        }
+      ]
+    },
+    {
+      "frame_index": 382,
+      "timestamp_sec": 12.733,
+      "detections": [
+        {
+          "class": "vest",
+          "bbox_xyxy": [
+            15.86,
+            144.95,
+            170.09,
+            346.01
+          ],
+          "confidence": 0.9039
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            41.49,
+            32.76,
+            143.73,
+            126.45
+          ],
+          "confidence": 0.9036
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            309.61,
+            185.3,
+            399.92,
+            351.32
+          ],
+          "confidence": 0.8942
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            1.17,
+            31.93,
+            209.07,
+            513.62
+          ],
+          "confidence": 0.8873
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            405.98,
+            86.44,
+            472.9,
+            150.69
+          ],
+          "confidence": 0.8748
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            362.87,
+            83.11,
+            479.64,
+            423.87
+          ],
+          "confidence": 0.8219
+        },
+        {
+          "class": "vest",
+          "bbox_xyxy": [
+            403.7,
+            152.65,
+            480.0,
+            306.18
+          ],
+          "confidence": 0.8016
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            0.0,
+            93.56,
+            53.64,
+            154.48
+          ],
+          "confidence": 0.7974
+        },
+        {
+          "class": "helmet",
+          "bbox_xyxy": [
+            336.39,
+            185.98,
+            374.33,
+            230.96
+          ],
+          "confidence": 0.7853
+        },
+        {
+          "class": "person",
+          "bbox_xyxy": [
+            0.66,
+            83.86,
+            86.85,
+            472.74
+          ],
+          "confidence": 0.5732
+        }
+      ]
+    }
+  ]
+}
