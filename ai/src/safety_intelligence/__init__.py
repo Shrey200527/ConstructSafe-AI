@@ -1,16 +1,14 @@
-"""ConstructSafe AI safety-intelligence components.
 
-This package consumes normalized detections/events from the AI perception layer.
-It does not perform object detection, tracking, API routing, database persistence,
-or frontend rendering.
-"""
+"""ConstructSafe AI safety-intelligence components."""
 
 from .schemas import CandidateEvent, ConfirmedIncident, Zone
 from .pipeline import SafetyIntelligencePipeline
+from .ppe_violation_engine import PPEViolationEngine
 
 __all__ = [
     "CandidateEvent",
     "ConfirmedIncident",
     "Zone",
     "SafetyIntelligencePipeline",
+    "PPEViolationEngine",
 ]
