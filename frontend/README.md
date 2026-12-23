@@ -1,16 +1,73 @@
-# React + Vite
+# ConstructSafe AI — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The ConstructSafe AI frontend provides a dashboard for visualizing construction-site safety intelligence, incident information, and video-analysis workflows.
 
-Currently, two official plugins are available:
+## Technology Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React
+- Vite
+- JavaScript
+- CSS
 
-## React Compiler
+## Prerequisites
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js (compatible with the project's Vite version)
+- npm
 
-## Expanding the ESLint configuration
+## Setup
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Navigate to the frontend directory:
+
+```bash
+cd frontend
+```
+
+Install dependencies:
+
+```bash
+npm ci
+```
+
+## Run Development Server
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed in the terminal.
+
+## Production Build
+
+```bash
+npm run build
+```
+
+## Lint
+
+```bash
+npm run lint
+```
+
+## Current Implementation Status
+
+The dashboard currently uses illustrative demonstration data.
+
+Implemented:
+- Dashboard overview and metric cards
+- Safety trend visualization
+- Incident listing
+- Severity distribution
+- Site operations summary
+- Video selection interface
+- Preliminary video metadata validation
+
+Pending:
+- Backend API integration
+- Actual video upload and processing
+- Processing status and progress retrieval
+- Incident and analysis results from backend services
+- Live dashboard data
+
+The video upload workflow will be connected after the backend API contracts are finalized.
+
+**Note:** Demonstration metrics and incidents must not be interpreted as actual construction-site safety results.
