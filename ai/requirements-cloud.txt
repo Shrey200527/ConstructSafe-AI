@@ -1,0 +1,12 @@
+# Versions recorded after YOLO26n and PPE YOLO26s inference on Colab Tesla T4.
+# The GPU run used the Colab PyTorch build for CUDA 13.0.
+ultralytics==8.4.254
+huggingface-hub==1.33.0
+torch==2.14.1+cu130
+numpy==2.4.6
+pandas==2.2.3
+matplotlib==3.10.0
+opencv-python==5.1.0.95
+Pillow==13.0.0
+PyYAML==6.0.5
+tqdm==4.67.3
