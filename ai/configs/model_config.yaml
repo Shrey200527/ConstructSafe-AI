@@ -1,0 +1,8 @@
+# Run from the repository root or pass an absolute checkpoint path.
+weights: weights/buildvision-hazards-v0.3.pt
+model_name: Constructelligence BuildVision Hazards YOLOv8s v0.3
+model_version: sha256:ab31a6b2ddcd21a081d6393a11e8062a058c218c333be11481fc0678a9c67e2e
+device: cpu
+frame_stride: 3
+image_size: 640
+confidence: 0.25
