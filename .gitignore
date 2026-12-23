@@ -51,3 +51,11 @@ build/
 # Logs and temporary files
 *.log
 .DS_Store
+
+
+# Local inference inputs, outputs, datasets, and weights
+input/
+output/
+outputs/
+DATASET/
+weights/
