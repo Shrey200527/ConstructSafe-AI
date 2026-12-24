@@ -15,6 +15,7 @@ from .safety_score import SafetyScoreEngine
 from .schemas import CandidateEvent, Zone
 from .temporal_engine import TemporalEventEngine, TemporalConfig
 from .zone_engine import ZoneEngine
+from .behavior_engine import BehaviorEngine
 
 
 class SafetyIntelligencePipeline:
@@ -28,10 +29,12 @@ class SafetyIntelligencePipeline:
         score_engine: SafetyScoreEngine | None = None,
         risk_engine: RecurringRiskEngine | None = None,
         ppe_violation_engine: PPEViolationEngine | None = None,
+        behavior_engine: BehaviorEngine | None = None,
     ) -> None:
         self.zone_engine = ZoneEngine()
         self.proximity_engine = ProximityEngine()
         self.ppe_violation_engine = ppe_violation_engine or PPEViolationEngine()
+        self.behavior_engine = behavior_engine or BehaviorEngine()
         self.temporal_engine = TemporalEventEngine(temporal_config)
         self.incident_builder = incident_builder or IncidentBuilder()
         self.score_engine = score_engine or SafetyScoreEngine()
@@ -51,6 +54,7 @@ class SafetyIntelligencePipeline:
         zones: Sequence[Zone],
         additional_candidates: Sequence[CandidateEvent] = (),
         ppe_observations: Sequence[dict[str, Any]] = (),
+        behavior_observations: Sequence[dict[str, Any]] = (),
     ) -> list[dict[str, Any]]:
         if not isinstance(video_id, str) or not video_id.strip():
             raise ValueError("video_id must be non-empty")
@@ -85,7 +89,14 @@ class SafetyIntelligencePipeline:
             observations=ppe_observations,
         )
         candidates.extend(ppe_candidates)
-
+        # Behaviour candidates require explicit upstream pose evidence.
+        behavior_candidates = self.behavior_engine.build_candidates(
+            video_id=video_id,
+            timestamp_sec=timestamp_sec,
+            frame_index=frame_index,
+            observations=behavior_observations,
+        )
+        candidates.extend(behavior_candidates)
         for person in person_detections:
             track_id = person.get("track_id")
             if track_id is None:

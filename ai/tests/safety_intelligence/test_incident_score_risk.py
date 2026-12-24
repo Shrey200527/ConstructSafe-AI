@@ -63,3 +63,29 @@ def test_risk_assessment_reports_zone_contributors():
 def test_risk_without_coverage_is_not_labelled_low():
     results = RecurringRiskEngine().assess([], coverage_verified=False)
     assert results[0].risk_level == "INSUFFICIENT_DATA"
+
+def test_unverified_score_preserves_known_confirmed_incident_count():
+    incident = IncidentBuilder().build(event()).to_dict()
+
+    result = SafetyScoreEngine().calculate(
+        [incident],
+        coverage_verified=False,
+    )
+
+    assert result.score is None
+    assert result.status == "INSUFFICIENT_COVERAGE"
+    assert result.incident_count == 1
+
+
+def test_unverified_risk_preserves_known_confirmed_incident_count():
+    incident = IncidentBuilder().build(event()).to_dict()
+
+    results = RecurringRiskEngine().assess(
+        [incident],
+        coverage_verified=False,
+    )
+
+    assert len(results) == 1
+    assert results[0].risk_level == "INSUFFICIENT_DATA"
+    assert results[0].risk_score is None
+    assert results[0].incident_count == 1

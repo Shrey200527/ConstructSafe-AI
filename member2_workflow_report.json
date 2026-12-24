@@ -1,0 +1,688 @@
+{
+  "video_id": "VID_001",
+  "source_video": "testing_video_1.mp4",
+  "bbox_format": "xyxy_pixels",
+  "frame_count": 6,
+  "frame_width": 480,
+  "frame_height": 854,
+  "tracking_available": false,
+  "ppe_observation_summary": {
+    "people_observed": 19,
+    "helmet_present": 10,
+    "helmet_unknown": 9,
+    "vest_present": 4,
+    "vest_unknown": 15
+  },
+  "frames": [
+    {
+      "frame_index": 0,
+      "timestamp_sec": 0.0,
+      "person_count": 2,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            294.05,
+            251.49,
+            480.0,
+            552.04
+          ],
+          "person_confidence": 0.8163,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            0.75,
+            305.92,
+            113.71,
+            688.79
+          ],
+          "person_confidence": 0.7379,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8941,
+              "bbox_xyxy": [
+                10.67,
+                308.7,
+                85.66,
+                373.85
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    },
+    {
+      "frame_index": 76,
+      "timestamp_sec": 2.533,
+      "person_count": 3,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            370.89,
+            182.19,
+            474.61,
+            474.26
+          ],
+          "person_confidence": 0.9017,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "PRESENT"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8317,
+              "bbox_xyxy": [
+                397.17,
+                185.51,
+                452.14,
+                230.39
+              ]
+            },
+            "vest": {
+              "class": "vest",
+              "confidence": 0.432,
+              "bbox_xyxy": [
+                398.03,
+                247.31,
+                471.38,
+                350.91
+              ]
+            }
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            173.13,
+            197.33,
+            339.74,
+            580.2
+          ],
+          "person_confidence": 0.8348,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.882,
+              "bbox_xyxy": [
+                170.66,
+                195.51,
+                240.83,
+                263.03
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 2,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            317.85,
+            184.69,
+            400.94,
+            406.08
+          ],
+          "person_confidence": 0.6955,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.703,
+              "bbox_xyxy": [
+                340.03,
+                184.08,
+                378.84,
+                216.01
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    },
+    {
+      "frame_index": 152,
+      "timestamp_sec": 5.067,
+      "person_count": 5,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            304.66,
+            102.68,
+            472.29,
+            349.13
+          ],
+          "person_confidence": 0.8443,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "PRESENT"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8436,
+              "bbox_xyxy": [
+                376.73,
+                107.88,
+                426.61,
+                153.7
+              ]
+            },
+            "vest": {
+              "class": "vest",
+              "confidence": 0.686,
+              "bbox_xyxy": [
+                358.64,
+                159.93,
+                442.85,
+                282.01
+              ]
+            }
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            8.71,
+            136.12,
+            410.43,
+            692.78
+          ],
+          "person_confidence": 0.7515,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 2,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            0.49,
+            188.95,
+            85.67,
+            600.51
+          ],
+          "person_confidence": 0.394,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 3,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            447.97,
+            104.26,
+            480.0,
+            352.5
+          ],
+          "person_confidence": 0.3802,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 4,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            55.88,
+            130.06,
+            287.92,
+            591.29
+          ],
+          "person_confidence": 0.3029,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    },
+    {
+      "frame_index": 229,
+      "timestamp_sec": 7.633,
+      "person_count": 2,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            328.56,
+            252.04,
+            480.0,
+            531.83
+          ],
+          "person_confidence": 0.8866,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            0.71,
+            240.09,
+            100.54,
+            837.82
+          ],
+          "person_confidence": 0.5723,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8884,
+              "bbox_xyxy": [
+                0.39,
+                245.71,
+                86.12,
+                317.98
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    },
+    {
+      "frame_index": 305,
+      "timestamp_sec": 10.167,
+      "person_count": 3,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            293.18,
+            279.89,
+            467.51,
+            494.9
+          ],
+          "person_confidence": 0.8832,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8165,
+              "bbox_xyxy": [
+                293.47,
+                297.5,
+                373.02,
+                363.82
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            0.26,
+            287.54,
+            140.32,
+            494.83
+          ],
+          "person_confidence": 0.7633,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 2,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            1.04,
+            287.44,
+            142.71,
+            760.57
+          ],
+          "person_confidence": 0.5679,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    },
+    {
+      "frame_index": 382,
+      "timestamp_sec": 12.733,
+      "person_count": 4,
+      "ppe_observations": [
+        {
+          "person_detection_index": 0,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            309.61,
+            185.3,
+            399.92,
+            351.32
+          ],
+          "person_confidence": 0.8942,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.7853,
+              "bbox_xyxy": [
+                336.39,
+                185.98,
+                374.33,
+                230.96
+              ]
+            },
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 1,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            1.17,
+            31.93,
+            209.07,
+            513.62
+          ],
+          "person_confidence": 0.8873,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "PRESENT"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.9036,
+              "bbox_xyxy": [
+                41.49,
+                32.76,
+                143.73,
+                126.45
+              ]
+            },
+            "vest": {
+              "class": "vest",
+              "confidence": 0.9039,
+              "bbox_xyxy": [
+                15.86,
+                144.95,
+                170.09,
+                346.01
+              ]
+            }
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 2,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            362.87,
+            83.11,
+            479.64,
+            423.87
+          ],
+          "person_confidence": 0.8219,
+          "ppe_status": {
+            "helmet": "PRESENT",
+            "vest": "PRESENT"
+          },
+          "ppe_evidence": {
+            "helmet": {
+              "class": "helmet",
+              "confidence": 0.8748,
+              "bbox_xyxy": [
+                405.98,
+                86.44,
+                472.9,
+                150.69
+              ]
+            },
+            "vest": {
+              "class": "vest",
+              "confidence": 0.8016,
+              "bbox_xyxy": [
+                403.7,
+                152.65,
+                480.0,
+                306.18
+              ]
+            }
+          },
+          "association_ambiguous": {
+            "helmet": false,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        },
+        {
+          "person_detection_index": 3,
+          "track_id": null,
+          "person_bbox_xyxy": [
+            0.66,
+            83.86,
+            86.85,
+            472.74
+          ],
+          "person_confidence": 0.5732,
+          "ppe_status": {
+            "helmet": "UNKNOWN",
+            "vest": "UNKNOWN"
+          },
+          "ppe_evidence": {
+            "helmet": null,
+            "vest": null
+          },
+          "association_ambiguous": {
+            "helmet": true,
+            "vest": false
+          },
+          "identity_scope": "FRAME_LOCAL"
+        }
+      ],
+      "new_incidents": []
+    }
+  ],
+  "assessment": {
+    "video_id": "VID_001",
+    "incidents": [],
+    "safety_score": {
+      "score": null,
+      "status": "INSUFFICIENT_COVERAGE",
+      "assessment_scope": "video",
+      "scope_id": "VID_001",
+      "incident_count": 0,
+      "component_penalties": {
+        "ppe_penalty": 0.0,
+        "zone_penalty": 0.0,
+        "proximity_penalty": 0.0,
+        "behavior_penalty": 0.0,
+        "recurrence_penalty": 0.0
+      },
+      "score_version": "0.1-provisional",
+      "explanation": "A score is withheld until adequate video/assessment coverage is confirmed."
+    },
+    "risk_assessments": [
+      {
+        "zone_id": "ALL",
+        "risk_level": "INSUFFICIENT_DATA",
+        "risk_score": null,
+        "incident_count": 0,
+        "severity_weighted_count": null,
+        "contributors": [
+          "Assessment coverage has not been verified."
+        ],
+        "method": "RULE_BASED_RECURRENT_RISK"
+      }
+    ]
+  },
+  "limitations": [
+    "Missing PPE detections are classified as UNKNOWN, not ABSENT.",
+    "No PPE violation is generated without explicitly validated absence evidence.",
+    "Frame-local PPE association does not establish persistent worker identity.",
+    "Safety score and risk assessment are not verified because coverage_verified is false.",
+    "No zone or machinery proximity assessment is possible without configured zones."
+  ]
+}

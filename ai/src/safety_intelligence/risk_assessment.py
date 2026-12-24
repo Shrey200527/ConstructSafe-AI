@@ -57,11 +57,29 @@ class RecurringRiskEngine:
         if window_start_sec is not None and window_end_sec is not None and window_start_sec > window_end_sec:
             raise ValueError("window_start_sec cannot be after window_end_sec")
         if not coverage_verified:
+            known_incident_count = 0
+
+            for incident in incidents:
+                if self._get(
+                    incident, "confirmation_status", "CONFIRMED"
+                ) != "CONFIRMED":
+                    continue
+
+                timestamp = float(
+                    self._get(incident, "confirmed_timestamp_sec", 0.0)
+                )
+
+                if window_start_sec is not None and timestamp < window_start_sec:
+                    continue
+                if window_end_sec is not None and timestamp > window_end_sec:
+                    continue
+
+                known_incident_count += 1
             return [RiskAssessment(
                 zone_id="ALL",
                 risk_level="INSUFFICIENT_DATA",
                 risk_score=None,
-                incident_count=0,
+                incident_count=known_incident_count,
                 severity_weighted_count=None,
                 contributors=("Assessment coverage has not been verified.",),
             )]

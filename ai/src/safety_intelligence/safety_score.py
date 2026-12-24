@@ -94,12 +94,53 @@ class SafetyScoreEngine:
         if window_start_sec is not None and window_end_sec is not None and window_start_sec > window_end_sec:
             raise ValueError("window_start_sec cannot be after window_end_sec")
         if not coverage_verified:
+            known_incident_ids = set()
+            known_incident_count = 0
+
+            for incident in incidents:
+                if self._get(
+                    incident, "confirmation_status", "CONFIRMED"
+                ) != "CONFIRMED":
+                    continue
+
+                timestamp = float(
+                    self._get(incident, "confirmed_timestamp_sec", 0.0)
+                )
+
+                if window_start_sec is not None and timestamp < window_start_sec:
+                    continue
+                if window_end_sec is not None and timestamp > window_end_sec:
+                    continue
+
+                if assessment_scope == "video" and scope_id is not None:
+                    if self._get(incident, "video_id") != scope_id:
+                        continue
+
+                if assessment_scope == "zone" and scope_id is not None:
+                    if self._get(incident, "zone_id") != scope_id:
+                        continue
+
+                unique_id = str(
+                    self._get(
+                        incident,
+                        "incident_id",
+                        self._get(incident, "event_key", ""),
+                    )
+                )
+
+                if unique_id and unique_id in known_incident_ids:
+                    continue
+
+                if unique_id:
+                    known_incident_ids.add(unique_id)
+
+                known_incident_count += 1
             return SafetyScoreResult(
                 score=None,
                 status="INSUFFICIENT_COVERAGE",
                 assessment_scope=assessment_scope,
                 scope_id=scope_id,
-                incident_count=0,
+                incident_count=known_incident_count,
                 component_penalties={
                     "ppe_penalty": 0.0,
                     "zone_penalty": 0.0,
