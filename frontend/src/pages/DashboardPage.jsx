@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import IncidentList from '../components/dashboard/IncidentList.jsx'
 import MetricCard from '../components/dashboard/MetricCard.jsx'
 import SafetyTrendChart from '../components/dashboard/SafetyTrendChart.jsx'
@@ -10,21 +10,98 @@ import {
   demoSiteOperations,
   getDemoDashboardData,
 } from '../services/dashboardData.js'
+import {
+  getIncident,
+  listIncidents,
+  mapApiIncidentToDisplay,
+} from '../services/videoAnalysisService.js'
 import Icon from '../components/layout/Icon.jsx'
+
+const SEVERITY_ORDER = ['Critical', 'High', 'Medium', 'Low']
+
+function buildSeverityDistribution(incidents) {
+  return SEVERITY_ORDER.map((severity) => ({
+    severity,
+    count: incidents.filter((incident) => incident.severity === severity).length,
+    tone: severity.toLowerCase(),
+  }))
+}
 
 function DashboardPage() {
   const [rangeDays, setRangeDays] = useState(30)
-  const dashboardData = getDemoDashboardData(rangeDays)
+  const [live, setLive] = useState({ mode: 'loading', items: [] })
+  const [selectedIncident, setSelectedIncident] = useState(null)
+  const [incidentDetail, setIncidentDetail] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+
+  const demoData = getDemoDashboardData(rangeDays)
+
+  useEffect(() => {
+    let cancelled = false
+    listIncidents({ limit: 50 })
+      .then((response) => {
+        if (cancelled) {
+          return
+        }
+        setLive({
+          mode: 'live',
+          items: (response.items ?? []).map(mapApiIncidentToDisplay),
+        })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLive({ mode: 'demo', items: [] })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isLive = live.mode === 'live'
+  const incidents = useMemo(
+    () => (isLive ? live.items : demoData.incidents),
+    [isLive, live.items, demoData.incidents],
+  )
+  const severityDistribution = useMemo(
+    () => (isLive ? buildSeverityDistribution(live.items) : demoData.severityDistribution),
+    [isLive, live.items, demoData.severityDistribution],
+  )
+
+  async function handleSelectIncident(incident) {
+    setSelectedIncident(incident)
+    setIncidentDetail(null)
+    setDetailLoading(true)
+    try {
+      const detail = await getIncident(incident.incidentId)
+      setIncidentDetail(detail)
+    } catch {
+      setIncidentDetail(null)
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  const metrics = useMemo(
+    () =>
+      demoData.metrics.map((metric) =>
+        metric.label === 'Incidents in range'
+          ? { ...metric, value: String(incidents.length).padStart(2, '0') }
+          : metric,
+      ),
+    [demoData.metrics, incidents.length],
+  )
 
   return (
     <div className="dashboard-page">
       <div className="demo-notice" role="note">
         <span className="demo-notice-icon"><Icon name="warning" size={18} /></span>
         <div>
-          <strong>Demonstration data</strong>
+          <strong>{isLive ? 'Live incident data' : 'Demonstration data'}</strong>
           <span>
-            Everything shown is DEMO sample content. No AI detection or video
-            analysis is connected; the date filter only changes this sample data.
+            {isLive
+              ? 'Incident records below come from the backend API. Charts and site metrics remain illustrative samples.'
+              : 'Everything shown is DEMO sample content. No AI detection or video analysis is connected; the date filter only changes this sample data.'}
           </span>
         </div>
       </div>
@@ -49,35 +126,46 @@ function DashboardPage() {
             </select>
           </label>
           <span className="date-range-caption" role="status" aria-live="polite">
-            {dashboardData.rangeLabel}
+            {isLive ? 'Live incidents are not date-filtered' : demoData.rangeLabel}
           </span>
         </div>
       </div>
 
       <section className="metrics-grid" aria-label="Sample safety metrics">
-        {dashboardData.metrics.map((metric) => (
+        {metrics.map((metric) => (
           <MetricCard key={metric.label} {...metric} />
         ))}
       </section>
 
       <div className="dashboard-visualizations">
-        <SafetyTrendChart data={dashboardData.trend} rangeDays={rangeDays} />
+        <SafetyTrendChart data={demoData.trend} rangeDays={rangeDays} />
         <SeverityDistribution
-          distribution={dashboardData.severityDistribution}
-          total={dashboardData.incidents.length}
+          distribution={severityDistribution}
+          total={incidents.length}
         />
       </div>
 
       <SiteOperationsSummary site={demoSiteOperations} />
 
       <div className="dashboard-content-grid">
-        <IncidentList incidents={dashboardData.incidents} />
+        <IncidentList
+          detail={incidentDetail}
+          detailLoading={detailLoading}
+          incidents={incidents}
+          mode={isLive ? 'live' : 'demo'}
+          onSelectIncident={isLive ? handleSelectIncident : undefined}
+          selectedIncident={selectedIncident}
+        />
         <VideoAnalysisOverview />
       </div>
 
       <footer className="dashboard-footer">
-        <span><span className="footer-status-dot" /> DEMO preview workspace</span>
-        <span>Sample data through {DEMO_DATA_AS_OF} · backend services are not connected.</span>
+        <span><span className="footer-status-dot" /> {isLive ? 'Live incident feed' : 'DEMO preview workspace'}</span>
+        <span>
+          {isLive
+            ? 'Incidents via GET /api/v1/incidents · other metrics are samples'
+            : `Sample data through ${DEMO_DATA_AS_OF} · backend services are not connected.`}
+        </span>
       </footer>
     </div>
   )
