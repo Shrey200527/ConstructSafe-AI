@@ -12,3 +12,7 @@ __all__ = [
     "SafetyIntelligencePipeline",
     "PPEViolationEngine",
 ]
+
+from .behavior_engine import BehaviorEngine
+
+__all__.append("BehaviorEngine")
