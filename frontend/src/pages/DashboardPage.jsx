@@ -29,7 +29,7 @@ function buildSeverityDistribution(incidents) {
 
 function DashboardPage() {
   const [rangeDays, setRangeDays] = useState(30)
-  const [live, setLive] = useState({ mode: 'loading', items: [] })
+  const [live, setLive] = useState({ mode: 'loading', items: [], total: 0 })
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [incidentDetail, setIncidentDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -46,11 +46,12 @@ function DashboardPage() {
         setLive({
           mode: 'live',
           items: (response.items ?? []).map(mapApiIncidentToDisplay),
+          total: response.total,
         })
       })
       .catch(() => {
         if (!cancelled) {
-          setLive({ mode: 'demo', items: [] })
+          setLive({ mode: 'demo', items: [], total: 0 })
         }
       })
     return () => {
@@ -83,13 +84,24 @@ function DashboardPage() {
   }
 
   const metrics = useMemo(
-    () =>
-      demoData.metrics.map((metric) =>
-        metric.label === 'Incidents in range'
-          ? { ...metric, value: String(incidents.length).padStart(2, '0') }
-          : metric,
-      ),
-    [demoData.metrics, incidents.length],
+    () => demoData.metrics.map((metric) => {
+      if (metric.label === 'Incidents in range' && isLive) {
+        return {
+          ...metric,
+          label: 'Confirmed incidents',
+          value: String(live.total).padStart(2, '0'),
+          context: 'LIVE · Backend total · all dates',
+        }
+      }
+
+      return {
+        ...metric,
+        context: metric.context.startsWith('DEMO')
+          ? metric.context
+          : `DEMO · ${metric.context}`,
+      }
+    }),
+    [demoData.metrics, isLive, live.total],
   )
 
   return (
@@ -131,7 +143,12 @@ function DashboardPage() {
         </div>
       </div>
 
-      <section className="metrics-grid" aria-label="Sample safety metrics">
+      <section
+        className="metrics-grid"
+        aria-label={isLive
+          ? 'Live confirmed incident total and DEMO sample metrics'
+          : 'DEMO safety metrics'}
+      >
         {metrics.map((metric) => (
           <MetricCard key={metric.label} {...metric} />
         ))}
@@ -141,6 +158,7 @@ function DashboardPage() {
         <SafetyTrendChart data={demoData.trend} rangeDays={rangeDays} />
         <SeverityDistribution
           distribution={severityDistribution}
+          mode={isLive ? 'live' : 'demo'}
           total={incidents.length}
         />
       </div>

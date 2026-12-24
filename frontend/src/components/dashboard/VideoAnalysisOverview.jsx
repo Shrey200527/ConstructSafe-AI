@@ -15,10 +15,6 @@ function VideoAnalysisOverview() {
           <h2 id="analysis-title">Video analysis</h2>
           <p className="panel-description">Recorded footage review</p>
         </div>
-        <span className="connection-pill">
-          <span className="connection-dot" aria-hidden="true" />
-          API connected
-        </span>
       </div>
 
       <div className="analysis-empty-state">
