@@ -10,10 +10,14 @@ The pipeline maps `person`, `hardhat`, and `safety vest` to ConstructSafe IDs 0 
 
 The pipeline was run through `process_video()` and the PowerShell input-folder runner with two construction clips. JSON validation used `ai/configs/detection_schema_v1.json`, and annotated-video frame counts matched their JSON records.
 
+The corresponding JSON exports and validation reports are in `ai/samples/`. Each report records the checkpoint hash and configuration used. The frame check decodes the annotated MP4 and compares its frame count with the JSON records, and checks source frame indices and timestamps. It does not establish detection accuracy or pixel-level identity.
+
+These exports were generated after the sampling buffer adjustment. The pipeline scales the buffer by source FPS and stride. Run `python scripts/verify_run.py <run-folder>` after each new run to generate a validation report. Run the unit tests with `python -m unittest discover -s tests -v` from the repository root.
+
 | Video | Sampled frames | Person detections | Helmet detections | Vest detections | Person detections with track IDs | Distinct video-local track IDs |
 |---|---:|---:|---:|---:|---:|---:|
 | `testing_video_1` | 128 | 292 | 384 | 167 | 271 | 11 |
-| `testing_video2` | 161 | 281 | 241 | 108 | 248 | 13 |
+| `testing_video2` | 161 | 281 | 241 | 108 | 247 | 15 |
 
 These counts describe model outputs on unlabeled video. They are not precision, recall, or ground-truth tracking scores. Tracking metrics such as IDF1, HOTA, and MOTA require suitable tracking annotations.
 

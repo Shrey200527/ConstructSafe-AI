@@ -22,6 +22,15 @@ COLORS = ((245, 165, 40), (30, 200, 245), (70, 225, 110))
 _VIDEO_JOB_LOCK = Lock()
 
 
+def tracker_config_for_sampling(defaults, source_fps, stride):
+    """Express the nominal 30 FPS lost-track buffer in sampled frames."""
+    if not math.isfinite(source_fps) or source_fps <= 0 or stride < 1:
+        raise ValueError("Source FPS and frame stride must be positive.")
+    args = dict(defaults)
+    args["track_buffer"] = max(1, round(defaults["track_buffer"] * source_fps / (30 * stride)))
+    return SimpleNamespace(**args)
+
+
 def source_class_map(names):
     """Translate checkpoint labels into stable schema class IDs."""
     entries = names.items() if isinstance(names, dict) else enumerate(names)
@@ -115,7 +124,7 @@ def _process_video(video_path, output_dir, config):
         model = YOLO(str(weights), task="detect")
         class_map = source_class_map(model.names)
         tracker_args = yaml.safe_load((ROOT / "cfg/trackers/bytetrack.yaml").read_text(encoding="utf-8"))
-        tracker = BYTETracker(SimpleNamespace(**tracker_args))
+        tracker = BYTETracker(tracker_config_for_sampling(tracker_args, fps, stride))
         device = config.get("device")
         total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
         sample_count = max(1, (total + stride - 1) // stride)

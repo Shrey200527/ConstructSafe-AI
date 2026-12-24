@@ -51,11 +51,11 @@ build/
 # Logs and temporary files
 *.log
 .DS_Store
-
-
-# Local inference inputs, outputs, datasets, and weights
+# Local pipeline files
 input/
 output/
 outputs/
 DATASET/
 weights/
+
+.venv-ai/

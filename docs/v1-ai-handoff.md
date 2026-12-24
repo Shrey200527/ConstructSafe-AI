@@ -1,5 +1,9 @@
 # ConstructSafe V1 AI/CV handoff
 
+## Third-party attribution
+
+Constructelligence publishes BuildVision Hazards v0.3 under AGPL-3.0. Its [model card](https://huggingface.co/constructelligence/construction-site-safety-hazards) credits the following training datasets under CC BY 4.0: [Construction Site Safety](https://universe.roboflow.com/roboflow-universe-projects/construction-site-safety), [construction-safety-gsnvb](https://universe.roboflow.com/roboflow-100/construction-safety-gsnvb), [PPE detection 1](https://universe.roboflow.com/vincentspace/ppe-detection-1-cniwr), [PPE_Dectection v4](https://universe.roboflow.com/himanshu-bharati/ppe_dectection-dtt4q), and [excavators-czvg9](https://universe.roboflow.com/roboflow-100/excavators-czvg9). Review the applicable license obligations before deployment.
+
 The reusable Python pipeline is configured for Constructelligence BuildVision Hazards YOLOv8s v0.3. It maps person, hardhat, and safety vest detections to the stable ConstructSafe classes person, helmet, and vest. This is a third-party reference checkpoint, not a model trained by our team. Keep its AGPL-3.0 license and attribution with deployments and distributions. Store the checkpoint in local weights/ or approved artifact storage, not in GitHub.
 
 ## Run the video pipeline
@@ -8,10 +12,19 @@ Use a Python environment with the appropriate PyTorch build for the target devic
 
 ```text
 python -m pip install -r ai/requirements-inference.txt
+python scripts/download_model.py
+python -m unittest discover -s tests -v
 python -m ai.src.pipeline testing_video_1.mp4 outputs/constructelligence-v03 --config ai/configs/model_config.yaml
+python scripts/verify_run.py outputs/constructelligence-v03
 ```
 
 Use an output directory you can write to that contains none of the named pipeline outputs. Set `device: 0` in the YAML for a working CUDA device. The default is CPU. Each video loads the detector once and starts a fresh ByteTrack instance. Jobs in the same process are serialized to protect the tracker’s shared ID allocator. Use separate worker processes and output directories for concurrent jobs.
+
+The download script retrieves the official checkpoint and checks its SHA-256 before saving it under `weights/`. It also verifies an existing file. If the hash differs, inspect the file before replacing it. The source and expected hash are recorded in the script.
+
+ByteTrack advances once per sampled frame. The pipeline converts its default 30-frame buffer at a nominal 30 FPS into the number of sampled frames corresponding to the source FPS and configured stride, with a minimum of one frame. For a 30 FPS source and stride 3, the buffer is 10 sampled frames. Motion prediction still operates in sampled steps. Fast motion and low sampling rates can cause ID switches.
+
+For a GPU, install a PyTorch build compatible with the CUDA device and set `device: 0` in `ai/configs/model_config.yaml`. Use `device: cpu` for CPU inference. Run `python -c "import torch; print(torch.cuda.is_available())"` to check CUDA availability.
 
 ```python
 from ai.src.pipeline import process_video
