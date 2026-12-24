@@ -21,7 +21,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 0 8px 29px;
+  padding: 0 8px 25px;
 }
 
 .brand-mark {
@@ -45,7 +45,7 @@
 
 .brand-name strong {
   color: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 650;
   letter-spacing: -0.3px;
 }
@@ -53,7 +53,7 @@
 .brand-name > span {
   margin-top: 3px;
   color: #94a1ac;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 1.15px;
 }
@@ -62,7 +62,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 25px;
+  gap: 22px;
 }
 
 .nav-group {
@@ -72,8 +72,8 @@
 
 .nav-group-label {
   margin: 0 0 6px 11px;
-  color: #7e8d99;
-  font-size: 9px;
+  color: #98a5af;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.25px;
 }
@@ -81,7 +81,7 @@
 .nav-item {
   display: flex;
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   align-items: center;
   gap: 12px;
   padding: 0 11px;
@@ -96,7 +96,7 @@
 
 .nav-item span {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -141,7 +141,7 @@
 .workspace-copy strong {
   overflow: hidden;
   color: #e8edf0;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -150,7 +150,7 @@
 .workspace-copy span {
   margin-top: 3px;
   color: #92a0ab;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .app-main {
@@ -181,7 +181,7 @@
 .topbar-context,
 .site-context-label {
   color: var(--color-subtle);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.05px;
 }
@@ -193,7 +193,7 @@
 
 .topbar-page {
   color: #44505c;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -204,7 +204,7 @@
   gap: 7px;
   padding: 7px 10px;
   color: #687581;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   background: #f7f8f9;
   border: 1px solid #e8ebee;
@@ -223,13 +223,13 @@
 .page-content {
   width: min(100%, 1500px);
   margin: 0 auto;
-  padding: 34px 38px 28px;
+  padding: 30px 34px 28px;
 }
 
 .dashboard-page {
   display: flex;
   flex-direction: column;
-  gap: 25px;
+  gap: 23px;
 }
 
 .demo-notice {
@@ -259,13 +259,13 @@
 
 .demo-notice strong {
   color: #724a1e;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .demo-notice > div > span {
   color: #866c4d;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -290,7 +290,7 @@
 .planned-page h1 {
   margin: 6px 0 4px;
   color: #1d2935;
-  font-size: clamp(25px, 2.2vw, 31px);
+  font-size: clamp(27px, 2.3vw, 33px);
   font-weight: 650;
   letter-spacing: -0.9px;
   line-height: 1.2;
@@ -321,7 +321,7 @@
 .metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .metric-card,
@@ -333,8 +333,8 @@
 }
 
 .metric-card {
-  min-height: 139px;
-  padding: 16px 17px 14px;
+  min-height: 144px;
+  padding: 18px 18px 16px;
 }
 
 .metric-card-topline {
@@ -346,7 +346,7 @@
 
 .metric-label {
   color: #697580;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
 }
 
@@ -382,27 +382,27 @@
 .metric-value {
   margin: 10px 0 3px;
   color: #202c37;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 650;
   letter-spacing: -0.8px;
   line-height: 1.1;
 }
 
 .metric-context {
-  color: #929ba4;
-  font-size: 10px;
+  color: #77838d;
+  font-size: 11px;
 }
 
 .dashboard-content-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
   align-items: stretch;
-  gap: 15px;
+  gap: 17px;
 }
 
 .panel {
   min-width: 0;
-  padding: 19px 19px 14px;
+  padding: 21px 21px 17px;
 }
 
 .panel-heading {
@@ -414,22 +414,22 @@
 
 .section-kicker {
   margin-bottom: 6px;
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: 1.05px;
 }
 
 .panel-heading h2 {
   margin: 0;
   color: #27333f;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.2px;
 }
 
 .panel-description {
   margin: 5px 0 0;
-  color: #8a949e;
-  font-size: 10px;
+  color: #77838d;
+  font-size: 11px;
 }
 
 .text-action {
@@ -462,8 +462,8 @@
 
 .incident-table th {
   padding: 9px 10px;
-  color: #929ba4;
-  font-size: 9px;
+  color: #707c87;
+  font-size: 10px;
   font-weight: 600;
   white-space: nowrap;
   background: #fafbfc;
@@ -479,7 +479,7 @@
 .incident-table td {
   padding: 10px;
   color: #68747f;
-  font-size: 10px;
+  font-size: 11px;
   border-bottom: 1px solid #f0f2f4;
 }
 
@@ -495,14 +495,14 @@
 
 .incident-event {
   color: #3a4651;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .incident-id {
   margin-top: 3px;
-  color: #a0a8b0;
-  font-size: 8px;
+  color: #818b95;
+  font-size: 9px;
   letter-spacing: 0.2px;
 }
 
@@ -516,7 +516,7 @@
   align-items: center;
   gap: 5px;
   padding: 5px 7px;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 600;
   white-space: nowrap;
   border-radius: 999px;
@@ -546,8 +546,8 @@
 
 .table-footnote {
   margin: 9px 0 0;
-  color: #a0a8b0;
-  font-size: 9px;
+  color: #818b95;
+  font-size: 10px;
 }
 
 .analysis-panel {
@@ -596,15 +596,15 @@
 .analysis-empty-state h3 {
   margin: 13px 0 5px;
   color: #45525e;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .analysis-empty-state p {
   max-width: 270px;
   margin: 0;
-  color: #89949e;
-  font-size: 10px;
+  color: #77838d;
+  font-size: 11px;
   line-height: 1.55;
 }
 
@@ -621,7 +621,7 @@
   gap: 9px;
   min-height: 29px;
   color: #7c8791;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .workflow-number {
@@ -636,8 +636,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 4px 1px 0;
-  color: #929ba4;
-  font-size: 9px;
+  color: #77838d;
+  font-size: 10px;
 }
 
 .dashboard-footer > span:first-child {
@@ -865,7 +865,7 @@
 
   .environment-badge {
     padding: 6px 8px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .page-content {
@@ -890,7 +890,7 @@
   }
 
   .demo-notice > div > span {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .dashboard-heading {
@@ -912,12 +912,12 @@
   }
 
   .metric-label {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .metric-value {
     margin-top: 12px;
-    font-size: 23px;
+    font-size: 24px;
   }
 
   .dashboard-content-grid {
@@ -925,11 +925,7 @@
   }
 
   .panel {
-    padding: 15px 12px 12px;
-  }
-
-  .incident-table {
-    min-width: 590px;
+    padding: 16px 14px 13px;
   }
 
   .dashboard-footer {
@@ -950,10 +946,6 @@
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.dashboard-heading {
-  align-items: flex-end;
 }
 
 .dashboard-controls {
@@ -1063,13 +1055,13 @@
 }
 
 .trend-axis-label {
-  fill: #929ba4;
+  fill: #77838d;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .trend-date-label {
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .trend-area {
@@ -1102,8 +1094,8 @@
   align-items: center;
   gap: 7px;
   margin: 0 1px;
-  color: #79848e;
-  font-size: 9px;
+  color: #687580;
+  font-size: 10px;
 }
 
 .legend-line {
@@ -1604,7 +1596,7 @@
 .video-analysis-heading h1 {
   margin: 6px 0 5px;
   color: #1d2935;
-  font-size: clamp(25px, 2.2vw, 31px);
+  font-size: clamp(27px, 2.3vw, 33px);
   font-weight: 650;
   letter-spacing: -0.9px;
   line-height: 1.2;
@@ -1613,7 +1605,7 @@
 .video-analysis-heading p {
   margin: 0;
   color: var(--color-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .video-connection-status {
@@ -1698,15 +1690,15 @@
 .video-workflow-card h2 {
   margin: 0;
   color: #27333f;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.2px;
 }
 
 .video-panel-heading p {
   margin: 6px 0 0;
-  color: #8a949e;
-  font-size: 10px;
+  color: #77838d;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -1777,14 +1769,14 @@
 .video-dropzone-title {
   margin: 0;
   color: #3c4853;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
 }
 
 .video-dropzone-copy {
   margin: 5px 0 0;
-  color: #929ba4;
-  font-size: 10px;
+  color: #77838d;
+  font-size: 11px;
 }
 
 .video-browse-button {
@@ -1797,8 +1789,8 @@
 
 .video-file-guidance {
   margin: 11px 0 0;
-  color: #929ba4;
-  font-size: 9px;
+  color: #77838d;
+  font-size: 10px;
 }
 
 .video-validation-error {
@@ -1858,15 +1850,15 @@
 .selected-video-copy strong {
   overflow: hidden;
   color: #36434e;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .selected-video-copy > span:last-child {
-  color: #89949e;
-  font-size: 9px;
+  color: #77838d;
+  font-size: 10px;
 }
 
 .remove-video-button {
@@ -1899,15 +1891,15 @@
 }
 
 .selected-video-metadata dt {
-  color: #929ba4;
-  font-size: 8px;
+  color: #77838d;
+  font-size: 9px;
 }
 
 .selected-video-metadata dd {
   overflow: hidden;
   margin: 4px 0 0;
   color: #53606b;
-  font-size: 9px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1934,8 +1926,8 @@
 
 .video-upload-actions p {
   margin: 0;
-  color: #89949e;
-  font-size: 9px;
+  color: #77838d;
+  font-size: 10px;
   line-height: 1.5;
 }
 
@@ -2090,4 +2082,25 @@
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+@media (min-width: 641px) and (max-width: 760px) {
+  .page-content {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.incident-table-wrap {
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.incident-table-wrap:focus-visible {
+  outline: 3px solid #f0a34d;
+  outline-offset: 2px;
 }

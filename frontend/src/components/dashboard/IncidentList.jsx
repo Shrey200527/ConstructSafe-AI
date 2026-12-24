@@ -16,7 +16,12 @@ function IncidentList({ incidents }) {
         <span className="demo-chip">DEMO</span>
       </div>
 
-      <div className="incident-table-wrap">
+      <div
+        aria-label="Recent incidents table; scroll horizontally to see all columns on narrow screens"
+        className="incident-table-wrap"
+        role="region"
+        tabIndex={0}
+      >
         <table className="incident-table">
           <thead>
             <tr>

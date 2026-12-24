@@ -38,10 +38,12 @@ function Sidebar({ activePage, onNavigate }) {
             <p className="nav-group-label">{group.label}</p>
             {group.items.map((item) => (
               <button
+                aria-label={item.label}
                 aria-current={activePage === item.label ? 'page' : undefined}
                 className={`nav-item${activePage === item.label ? ' is-active' : ''}`}
                 key={item.label}
                 onClick={() => onNavigate(item.label)}
+                title={item.label}
                 type="button"
               >
                 <Icon name={item.icon} size={19} />
@@ -53,9 +55,11 @@ function Sidebar({ activePage, onNavigate }) {
         <div className="nav-group nav-group-settings">
           <p className="nav-group-label">PREFERENCES</p>
           <button
+            aria-label="Settings"
             aria-current={activePage === 'Settings' ? 'page' : undefined}
             className={`nav-item${activePage === 'Settings' ? ' is-active' : ''}`}
             onClick={() => onNavigate('Settings')}
+            title="Settings"
             type="button"
           >
             <Icon name="settings" size={19} />
