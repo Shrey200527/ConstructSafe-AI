@@ -53,7 +53,12 @@ def associate_frame_ppe(detections: list[dict[str, Any]]) -> list[dict[str, Any]
             if unambiguous:
                 best=max(unambiguous,key=lambda x:x["confidence"])
                 states[kind]="PRESENT"
-                evidence[kind]={"class":best["class"],"confidence":best["confidence"],"bbox_xyxy":best["bbox_xyxy"]}
+                evidence[kind]={
+                    "class": best.get("class_name", best.get("class", best["class_normalized"])),
+                    "class_normalized": best["class_normalized"],
+                    "confidence": best["confidence"],
+                    "bbox_xyxy": best["bbox_xyxy"],
+                }
         results.append({
             "person_detection_index":person_idx,
             "track_id":person.get("track_id"),
