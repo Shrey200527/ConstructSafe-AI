@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConstructSafe frame detections and worker tracks v1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "video_id",
+    "video_metadata",
+    "model",
+    "frames"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "video_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "video_metadata": {
+      "type": "object",
+      "required": [
+        "source_fps",
+        "width",
+        "height",
+        "duration_sec",
+        "frame_stride",
+        "sampled_frames"
+      ],
+      "properties": {
+        "source_fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_sec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "decoded_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "frame_stride": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sampled_frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timestamp_basis": {
+          "type": "string"
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "frame_index",
+          "timestamp_sec",
+          "detections"
+        ],
+        "properties": {
+          "frame_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "timestamp_sec": {
+            "type": "number",
+            "minimum": 0
+          },
+          "detections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "class_id",
+                "class_name",
+                "bbox_xyxy",
+                "confidence",
+                "track_id"
+              ],
+              "properties": {
+                "class_id": {
+                  "type": "integer"
+                },
+                "class_name": {
+                  "type": "string"
+                },
+                "bbox_xyxy": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "track_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                }
+              },
+              "oneOf": [
+                {
+                  "properties": {
+                    "class_id": {
+                      "const": 0
+                    },
+                    "class_name": {
+                      "const": "person"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "class_id": {
+                      "const": 1
+                    },
+                    "class_name": {
+                      "const": "helmet"
+                    },
+                    "track_id": {
+                      "type": "null"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "class_id": {
+                      "const": 2
+                    },
+                    "class_name": {
+                      "const": "vest"
+                    },
+                    "track_id": {
+                      "type": "null"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
