@@ -1,0 +1,6 @@
+ultralytics==8.4.254
+opencv-python==5.0.0.93
+numpy==2.4.6
+PyYAML==6.0.3
+lap==0.5.14
+jsonschema==4.25.1
