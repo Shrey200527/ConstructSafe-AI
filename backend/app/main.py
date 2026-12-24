@@ -1,11 +1,11 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .api.v1.incidents import router as incidents_router
 from .api.v1.jobs import router as jobs_router
 from .api.v1.videos import router as videos_router
 from .core.config import settings
 from .core.errors import register_exception_handlers
-from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title=settings.app_name,

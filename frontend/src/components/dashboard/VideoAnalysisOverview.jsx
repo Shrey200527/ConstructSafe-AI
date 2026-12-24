@@ -17,16 +17,17 @@ function VideoAnalysisOverview() {
         </div>
         <span className="connection-pill">
           <span className="connection-dot" aria-hidden="true" />
-          Not connected
+          API connected
         </span>
       </div>
 
       <div className="analysis-empty-state">
         <span className="analysis-camera-icon"><Icon name="video" size={23} /></span>
-        <h3>Analysis is not connected yet</h3>
+        <h3>Upload footage to begin analysis</h3>
         <p>
-          Video processing and safety detection will appear here after the
-          analysis service is integrated.
+          Use the Video Analysis workspace to upload recorded site footage.
+          Confirmed incidents will appear in the review queue above once
+          processing completes.
         </p>
       </div>
 
