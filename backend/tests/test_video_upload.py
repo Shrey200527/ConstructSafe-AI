@@ -7,8 +7,9 @@ from uuid import UUID
 
 import pytest
 from app.core.config import Settings, get_settings
+from app.core.security import create_access_token
 from app.db.base import Base
-from app.db.models import ProcessingJob, Video
+from app.db.models import ProcessingJob, User, Video
 from app.db.session import get_db
 from app.main import app
 from app.services.video_storage import (
@@ -50,7 +51,35 @@ def test_env(tmp_path: Path):
         video_upload_dir=upload_dir,
         max_video_upload_size_bytes=1024,
         database_url="sqlite:///:memory:",
+        jwt_secret_key="test-jwt-secret-key-at-least-32-bytes-long!",
+        worker_api_token="test-worker-token-secret",
     )
+
+    with TestingSessionLocal() as db:
+        officer = User(
+            full_name="Safety Officer",
+            email="officer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="SAFETY_OFFICER",
+            is_active=True,
+        )
+        viewer = User(
+            full_name="Read Only Viewer",
+            email="viewer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="VIEWER",
+            is_active=True,
+        )
+        db.add_all([officer, viewer])
+        db.commit()
+        db.refresh(officer)
+        db.refresh(viewer)
+        officer_token, _ = create_access_token(
+            user_id=officer.id, role=officer.role, app_settings=test_settings
+        )
+        viewer_token, _ = create_access_token(
+            user_id=viewer.id, role=viewer.role, app_settings=test_settings
+        )
 
     def _override_get_db():
         session = TestingSessionLocal()
@@ -64,6 +93,8 @@ def test_env(tmp_path: Path):
 
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
+            client.headers.update({"Authorization": f"Bearer {officer_token}"})
+            client.viewer_headers = {"Authorization": f"Bearer {viewer_token}"}  # type: ignore[attr-defined]
             yield client, TestingSessionLocal, upload_dir, test_settings
     finally:
         app.dependency_overrides.clear()
@@ -237,11 +268,28 @@ def test_database_failure_rolls_back_and_deletes_uploaded_file(tmp_path: Path) -
         video_upload_dir=upload_dir,
         max_video_upload_size_bytes=1024,
         database_url="sqlite:///:memory:",
+        jwt_secret_key="test-jwt-secret-key-at-least-32-bytes-long!",
+    )
+    active_user = User(
+        id=UUID("00000000-0000-0000-0000-000000000111"),
+        full_name="Safety Officer",
+        email="officer@constructsafe.test",
+        password_hash="$argon2id$placeholder",
+        role="SAFETY_OFFICER",
+        is_active=True,
+    )
+    token, _ = create_access_token(
+        user_id=active_user.id, role=active_user.role, app_settings=test_settings
     )
 
     class FailingSession:
         def __init__(self) -> None:
             self.rolled_back = False
+
+        def get(self, model, key):
+            if model is User and key == active_user.id:
+                return active_user
+            return None
 
         def add(self, _obj) -> None:
             pass
@@ -264,6 +312,7 @@ def test_database_failure_rolls_back_and_deletes_uploaded_file(tmp_path: Path) -
             resp = client.post(
                 "/api/v1/videos",
                 files={"file": ("valid.mp4", VALID_MP4_BYTES, "video/mp4")},
+                headers={"Authorization": f"Bearer {token}"},
             )
     finally:
         app.dependency_overrides.clear()
@@ -342,3 +391,25 @@ def test_unknown_route_uses_standard_error_envelope(test_env) -> None:
     body = resp.json()
     assert body["error"]["code"] == "NOT_FOUND"
     assert isinstance(body["error"]["message"], str)
+
+
+def test_video_upload_requires_auth_and_blocks_viewer(test_env) -> None:
+    client, _session_factory, _upload_dir, _settings = test_env
+
+    saved = client.headers.pop("Authorization")
+    try:
+        unauth = client.post(
+            "/api/v1/videos",
+            files={"file": ("clip.mp4", VALID_MP4_BYTES, "video/mp4")},
+        )
+        assert unauth.status_code == 401
+    finally:
+        client.headers["Authorization"] = saved
+
+    forbidden = client.post(
+        "/api/v1/videos",
+        files={"file": ("clip.mp4", VALID_MP4_BYTES, "video/mp4")},
+        headers=client.viewer_headers,  # type: ignore[attr-defined]
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "FORBIDDEN"

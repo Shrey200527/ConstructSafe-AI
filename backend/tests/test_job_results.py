@@ -8,12 +8,14 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.core.config import Settings, get_settings
+from app.core.security import create_access_token
 from app.db.base import Base
 from app.db.models import (
     Incident,
     ProcessingJob,
     RiskAssessment,
     SafetyScore,
+    User,
     Video,
     Zone,
 )
@@ -23,6 +25,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+
+TEST_WORKER_TOKEN = "test-worker-secret-token"
+AUTH_HEADERS = {"X-Worker-Token": TEST_WORKER_TOKEN}
 
 
 @pytest.fixture()
@@ -48,7 +54,24 @@ def test_env(tmp_path: Path):
         video_upload_dir=upload_dir,
         max_video_upload_size_bytes=2048,
         database_url="sqlite:///:memory:",
+        worker_api_token=TEST_WORKER_TOKEN,
+        jwt_secret_key="test-jwt-secret-key-at-least-32-bytes-long!",
     )
+
+    with TestingSessionLocal() as db:
+        viewer = User(
+            full_name="Job Viewer",
+            email="viewer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="VIEWER",
+            is_active=True,
+        )
+        db.add(viewer)
+        db.commit()
+        db.refresh(viewer)
+        viewer_token, _ = create_access_token(
+            user_id=viewer.id, role=viewer.role, app_settings=test_settings
+        )
 
     def _override_get_db():
         session = TestingSessionLocal()
@@ -62,6 +85,7 @@ def test_env(tmp_path: Path):
 
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
+            client.user_headers = {"Authorization": f"Bearer {viewer_token}"}  # type: ignore[attr-defined]
             yield client, TestingSessionLocal
     finally:
         app.dependency_overrides.clear()
@@ -195,7 +219,11 @@ def _results_payload(
 
 
 def _post_results(client: TestClient, job_id, payload: dict):
-    return client.post(f"/api/v1/jobs/{job_id}/results", json=payload)
+    return client.post(
+        f"/api/v1/jobs/{job_id}/results",
+        json=payload,
+        headers=AUTH_HEADERS,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -463,7 +491,7 @@ def test_results_response_and_job_detail_use_utc_timestamps(test_env) -> None:
     assert resp.status_code == 200
     assert resp.json()["completed_at"].endswith("Z")
 
-    detail = client.get(f"/api/v1/jobs/{seeded['job_id']}")
+    detail = client.get(f"/api/v1/jobs/{seeded['job_id']}", headers=client.user_headers)  # type: ignore[attr-defined]
     assert detail.status_code == 200
     body = detail.json()
     assert body["status"] == "COMPLETED"
@@ -479,7 +507,11 @@ def test_results_response_and_job_detail_use_utc_timestamps(test_env) -> None:
 
 
 def _post_status(client: TestClient, job_id, payload: dict):
-    return client.post(f"/api/v1/jobs/{job_id}/status", json=payload)
+    return client.post(
+        f"/api/v1/jobs/{job_id}/status",
+        json=payload,
+        headers=AUTH_HEADERS,
+    )
 
 
 def test_status_update_progress_and_transitions(test_env) -> None:
@@ -572,11 +604,15 @@ def test_status_then_results_full_flow(test_env) -> None:
     client.post(
         f"/api/v1/jobs/{seeded['job_id']}/status",
         json={"status": "RUNNING", "stage": "SAFETY_ANALYSIS", "progress_pct": 90.0},
+        headers=AUTH_HEADERS,
     )
     resp = _post_results(client, seeded["job_id"], _results_payload())
     assert resp.status_code == 200
 
-    detail = client.get(f"/api/v1/jobs/{seeded['job_id']}").json()
+    detail = client.get(
+        f"/api/v1/jobs/{seeded['job_id']}",
+        headers=client.user_headers,  # type: ignore[attr-defined]
+    ).json()
     assert detail["status"] == "COMPLETED"
     assert detail["stage"] == "SAFETY_ANALYSIS"
     assert detail["progress_pct"] == 90.0
@@ -775,6 +811,69 @@ def test_progress_and_frames_regression_rejected(test_env) -> None:
     )
     assert resp.status_code == 200
     assert resp.json()["progress_pct"] == 90.0
+
+
+def test_worker_endpoints_reject_missing_and_invalid_tokens(test_env) -> None:
+    client, session_factory = test_env
+    seeded = _seed_job(session_factory, status="QUEUED")
+
+    for url, body in (
+        (f"/api/v1/jobs/{seeded['job_id']}/status", {"status": "RUNNING"}),
+        (f"/api/v1/jobs/{seeded['job_id']}/results", _results_payload()),
+    ):
+        missing = client.post(url, json=body)
+        assert missing.status_code == 401
+        assert missing.json()["error"]["code"] == "UNAUTHORIZED"
+
+        wrong = client.post(url, json=body, headers={"X-Worker-Token": "wrong-token"})
+        assert wrong.status_code == 401
+        assert wrong.json()["error"]["code"] == "UNAUTHORIZED"
+
+    # Bearer token format is also accepted.
+    bearer_ok = client.post(
+        f"/api/v1/jobs/{seeded['job_id']}/status",
+        json={"status": "RUNNING"},
+        headers={"Authorization": f"Bearer {TEST_WORKER_TOKEN}"},
+    )
+    assert bearer_ok.status_code == 200
+
+
+def test_worker_endpoints_fail_closed_when_token_unconfigured(tmp_path: Path) -> None:
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    seeded = _seed_job(TestingSessionLocal, status="QUEUED")
+
+    def _override_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    unconfigured = Settings(
+        video_upload_dir=tmp_path / "uploads",
+        database_url="sqlite:///:memory:",
+        worker_api_token=None,
+    )
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_settings] = lambda: unconfigured
+    try:
+        with TestClient(app, raise_server_exceptions=False) as client:
+            resp = client.post(
+                f"/api/v1/jobs/{seeded['job_id']}/status",
+                json={"status": "RUNNING"},
+                headers={"X-Worker-Token": "anything"},
+            )
+            assert resp.status_code == 503
+            assert resp.json()["error"]["code"] == "WORKER_AUTH_NOT_CONFIGURED"
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
 
 
 def test_integrity_error_maps_to_409_without_db_details(test_env) -> None:

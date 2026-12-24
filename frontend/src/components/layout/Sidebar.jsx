@@ -19,7 +19,15 @@ const navigationGroups = [
   },
 ]
 
-function Sidebar({ activePage, onNavigate }) {
+const WORKSPACE_STATUS_LABELS = {
+  connected: 'API connected',
+  unavailable: 'Backend unavailable',
+  checking: 'Checking backend…',
+}
+
+function Sidebar({ activePage, onNavigate, backendStatus = 'checking', userRole = null }) {
+  const statusLabel = WORKSPACE_STATUS_LABELS[backendStatus] ?? WORKSPACE_STATUS_LABELS.checking
+  const isAdmin = userRole === 'ADMIN'
   return (
     <aside className="sidebar" aria-label="Application sidebar">
       <div className="brand-lockup">
@@ -53,7 +61,20 @@ function Sidebar({ activePage, onNavigate }) {
           </div>
         ))}
         <div className="nav-group nav-group-settings">
-          <p className="nav-group-label">PREFERENCES</p>
+          <p className="nav-group-label">{isAdmin ? 'ADMINISTRATION' : 'PREFERENCES'}</p>
+          {isAdmin && (
+            <button
+              aria-label="Users"
+              aria-current={activePage === 'Users' ? 'page' : undefined}
+              className={`nav-item${activePage === 'Users' ? ' is-active' : ''}`}
+              onClick={() => onNavigate('Users')}
+              title="Users"
+              type="button"
+            >
+              <Icon name="people" size={19} />
+              <span>Users</span>
+            </button>
+          )}
           <button
             aria-label="Settings"
             aria-current={activePage === 'Settings' ? 'page' : undefined}
@@ -71,8 +92,8 @@ function Sidebar({ activePage, onNavigate }) {
       <div className="sidebar-workspace">
         <span className="workspace-avatar" aria-hidden="true">CS</span>
         <span className="workspace-copy">
-          <strong>Demo workspace</strong>
-          <span>Preview environment</span>
+          <strong>ConstructSafe AI</strong>
+          <span>{statusLabel}</span>
         </span>
       </div>
     </aside>

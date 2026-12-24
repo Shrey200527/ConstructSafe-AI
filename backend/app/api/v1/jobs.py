@@ -16,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ...core.auth import require_roles, require_worker_token
 from ...core.errors import AppAPIError
 from ...db.base import utc_now
 from ...db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, Zone
@@ -108,6 +109,7 @@ def _split_duplicate_incidents(db: Session, video_id: UUID, incidents):
     "/{job_id}",
     status_code=status.HTTP_200_OK,
     response_model=JobDetailResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
 )
 def get_job(
     job_id: UUID,
@@ -138,6 +140,7 @@ def _resolve_zone_pk(db: Session, zone_ref: str | None) -> UUID | None:
     "/{job_id}/results",
     status_code=status.HTTP_200_OK,
     response_model=JobResultsResponse,
+    dependencies=[Depends(require_worker_token)],
 )
 def submit_job_results(
     job_id: UUID,
@@ -353,6 +356,7 @@ def submit_job_results(
     "/{job_id}/status",
     status_code=status.HTTP_200_OK,
     response_model=JobDetailResponse,
+    dependencies=[Depends(require_worker_token)],
 )
 def update_job_status(
     job_id: UUID,

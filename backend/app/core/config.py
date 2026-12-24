@@ -52,7 +52,28 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     video_upload_dir: Path = Path("data/raw/uploads")
     evidence_storage_dir: Path = Path("data/processed/evidence")
+    report_storage_dir: Path = Path("data/processed/reports")
     max_video_upload_size_bytes: int = 104_857_600  # 100 MiB
+
+    # Worker authentication (required for POST /jobs/{id}/status and /results)
+    worker_api_token: str | None = None
+
+    # Interim server-side admin authentication (legacy fallback only; prefer JWT RBAC)
+    admin_api_token: str | None = None
+
+    # JWT Access Token settings (browser/user authentication)
+    jwt_secret_key: str | None = None
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_expire_minutes: int = 30
+
+    # Background worker and AI pipeline settings
+    worker_poll_interval_sec: float = 2.0
+    worker_output_dir: Path = Path("data/processed/jobs")
+    ai_model_weights: Path | None = None
+    ai_frame_stride: int = 1
+    ai_confidence: float = 0.25
+    ai_image_size: int = 640
+    ai_device: str | None = None
 
     def resolve_path(self, path: Path) -> Path:
         """Resolve a configured relative path against the repository root."""

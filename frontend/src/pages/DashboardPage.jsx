@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import IncidentList from '../components/dashboard/IncidentList.jsx'
 import MetricCard from '../components/dashboard/MetricCard.jsx'
 import SafetyTrendChart from '../components/dashboard/SafetyTrendChart.jsx'
@@ -27,12 +27,15 @@ function buildSeverityDistribution(incidents) {
   }))
 }
 
-function DashboardPage() {
+function DashboardPage({ onNavigate }) {
   const [rangeDays, setRangeDays] = useState(30)
-  const [live, setLive] = useState({ mode: 'loading', items: [], total: 0 })
+  const [live, setLive] = useState({ mode: 'loading', items: [], total: 0, error: '' })
+  const [reloadTick, setReloadTick] = useState(0)
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [incidentDetail, setIncidentDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const detailRequestIdRef = useRef(0)
 
   const demoData = getDemoDashboardData(rangeDays)
 
@@ -47,44 +50,100 @@ function DashboardPage() {
           mode: 'live',
           items: (response.items ?? []).map(mapApiIncidentToDisplay),
           total: response.total,
+          error: '',
         })
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
-          setLive({ mode: 'demo', items: [], total: 0 })
+          setLive({
+            mode: 'error',
+            items: [],
+            total: 0,
+            error: error?.message || 'Unable to load incidents from the backend API.',
+          })
         }
       })
     return () => {
       cancelled = true
+      detailRequestIdRef.current += 1
     }
-  }, [])
+  }, [reloadTick])
 
+  const isLoading = live.mode === 'loading'
   const isLive = live.mode === 'live'
+  const isError = live.mode === 'error'
   const incidents = useMemo(
-    () => (isLive ? live.items : demoData.incidents),
-    [isLive, live.items, demoData.incidents],
+    () => (isLive ? live.items : []),
+    [isLive, live.items],
   )
   const severityDistribution = useMemo(
-    () => (isLive ? buildSeverityDistribution(live.items) : demoData.severityDistribution),
-    [isLive, live.items, demoData.severityDistribution],
+    () => (isLive ? buildSeverityDistribution(live.items) : buildSeverityDistribution([])),
+    [isLive, live.items],
   )
 
-  async function handleSelectIncident(incident) {
+  async function fetchIncidentDetail(incident) {
+    const requestId = detailRequestIdRef.current + 1
+    detailRequestIdRef.current = requestId
+
     setSelectedIncident(incident)
     setIncidentDetail(null)
+    setDetailError('')
     setDetailLoading(true)
+
     try {
       const detail = await getIncident(incident.incidentId)
+      if (detailRequestIdRef.current !== requestId) {
+        return
+      }
       setIncidentDetail(detail)
-    } catch {
+    } catch (error) {
+      if (detailRequestIdRef.current !== requestId) {
+        return
+      }
       setIncidentDetail(null)
+      setDetailError(
+        error?.message
+          ? `Unable to load incident details: ${error.message}`
+          : 'Unable to load incident details. Please try again.',
+      )
     } finally {
-      setDetailLoading(false)
+      if (detailRequestIdRef.current === requestId) {
+        setDetailLoading(false)
+      }
     }
+  }
+
+  function handleSelectIncident(incident) {
+    return fetchIncidentDetail(incident)
+  }
+
+  function handleRetryIncidentDetail() {
+    if (!selectedIncident) {
+      return
+    }
+    return fetchIncidentDetail(selectedIncident)
   }
 
   const metrics = useMemo(
     () => demoData.metrics.map((metric) => {
+      if (metric.label === 'Incidents in range' && isLoading) {
+        return {
+          ...metric,
+          label: 'Confirmed incidents',
+          value: '—',
+          context: 'Loading from backend…',
+        }
+      }
+
+      if (metric.label === 'Incidents in range' && isError) {
+        return {
+          ...metric,
+          label: 'Confirmed incidents',
+          value: '—',
+          context: 'Backend unavailable',
+        }
+      }
+
       if (metric.label === 'Incidents in range' && isLive) {
         return {
           ...metric,
@@ -96,26 +155,51 @@ function DashboardPage() {
 
       return {
         ...metric,
-        context: metric.context.startsWith('DEMO')
-          ? metric.context
-          : `DEMO · ${metric.context}`,
+        value: '—',
+        context: 'Not supplied by dashboard feed',
       }
     }),
-    [demoData.metrics, isLive, live.total],
+    [demoData.metrics, isError, isLive, isLoading, live.total],
   )
 
   return (
     <div className="dashboard-page">
-      <div className="demo-notice" role="note">
-        <span className="demo-notice-icon"><Icon name="warning" size={18} /></span>
+      <div
+        className={`demo-notice${isLoading ? ' demo-notice-loading' : ''}`}
+        role={isError ? 'alert' : isLoading ? 'status' : 'note'}
+        aria-live={isLoading ? 'polite' : undefined}
+      >
+        <span className="demo-notice-icon">
+          <Icon name={isLoading ? 'clock' : isLive ? 'shield' : 'warning'} size={18} />
+        </span>
         <div>
-          <strong>{isLive ? 'Live incident data' : 'Demonstration data'}</strong>
+          <strong>
+            {isLoading
+              ? 'Loading incident data'
+              : isLive
+                ? 'Live incident data'
+                : 'Backend data unavailable'}
+          </strong>
           <span>
-            {isLive
-              ? 'Incident records below come from the backend API. Charts and site metrics remain illustrative samples.'
-              : 'Everything shown is DEMO sample content. No AI detection or video analysis is connected; the date filter only changes this sample data.'}
+            {isLoading
+              ? 'Requesting confirmed incidents from the backend API.'
+              : isLive
+                ? 'Incident counts and severity distribution below come directly from the backend API. Unsupplied trends and site metrics are withheld.'
+                : live.error || 'Could not load confirmed incidents from the backend API. No demonstration incidents are substituted.'}
           </span>
         </div>
+        {isError && (
+          <button
+            className="incident-detail-retry"
+            onClick={() => {
+              setLive({ mode: 'loading', items: [], total: 0, error: '' })
+              setReloadTick((t) => t + 1)
+            }}
+            type="button"
+          >
+            Retry
+          </button>
+        )}
       </div>
 
       <div className="dashboard-heading">
@@ -138,16 +222,22 @@ function DashboardPage() {
             </select>
           </label>
           <span className="date-range-caption" role="status" aria-live="polite">
-            {isLive ? 'Live incidents are not date-filtered' : demoData.rangeLabel}
+            {isLoading
+              ? 'Checking backend incident feed…'
+              : isLive
+                ? 'Live incidents are not date-filtered'
+                : demoData.rangeLabel}
           </span>
         </div>
       </div>
 
       <section
         className="metrics-grid"
-        aria-label={isLive
-          ? 'Live confirmed incident total and DEMO sample metrics'
-          : 'DEMO safety metrics'}
+        aria-label={isLoading
+          ? 'Loading confirmed incident total and DEMO sample metrics'
+          : isLive
+            ? 'Live confirmed incident total and DEMO sample metrics'
+            : 'DEMO safety metrics'}
       >
         {metrics.map((metric) => (
           <MetricCard key={metric.label} {...metric} />
@@ -158,7 +248,7 @@ function DashboardPage() {
         <SafetyTrendChart data={demoData.trend} rangeDays={rangeDays} />
         <SeverityDistribution
           distribution={severityDistribution}
-          mode={isLive ? 'live' : 'demo'}
+          mode={live.mode}
           total={incidents.length}
         />
       </div>
@@ -168,21 +258,34 @@ function DashboardPage() {
       <div className="dashboard-content-grid">
         <IncidentList
           detail={incidentDetail}
+          detailError={detailError}
           detailLoading={detailLoading}
           incidents={incidents}
-          mode={isLive ? 'live' : 'demo'}
+          mode={live.mode}
+          onRetryDetail={handleRetryIncidentDetail}
           onSelectIncident={isLive ? handleSelectIncident : undefined}
           selectedIncident={selectedIncident}
         />
-        <VideoAnalysisOverview />
+        <VideoAnalysisOverview
+          onOpenVideoAnalysis={onNavigate ? () => onNavigate('Video Analysis') : undefined}
+        />
       </div>
 
       <footer className="dashboard-footer">
-        <span><span className="footer-status-dot" /> {isLive ? 'Live incident feed' : 'DEMO preview workspace'}</span>
         <span>
-          {isLive
-            ? 'Incidents via GET /api/v1/incidents · other metrics are samples'
-            : `Sample data through ${DEMO_DATA_AS_OF} · backend services are not connected.`}
+          <span className="footer-status-dot" />{' '}
+          {isLoading
+            ? 'Connecting to incident feed'
+            : isLive
+              ? 'Live incident feed'
+              : 'DEMO preview workspace'}
+        </span>
+        <span>
+          {isLoading
+            ? 'Requesting GET /api/v1/incidents · other metrics are samples'
+            : isLive
+              ? 'Incidents via GET /api/v1/incidents · other metrics are samples'
+              : `Sample data through ${DEMO_DATA_AS_OF} · backend services are not connected.`}
         </span>
       </footer>
     </div>

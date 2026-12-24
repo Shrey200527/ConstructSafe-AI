@@ -35,7 +35,10 @@ button {
 }
 
 button:focus-visible,
-a:focus-visible {
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
   outline: 3px solid #f0a34d;
   outline-offset: 3px;
 }

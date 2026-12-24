@@ -1,0 +1,556 @@
+"""Single-process background worker for ConstructSafe AI video processing.
+
+Reuses the existing detection/tracking pipeline (`ai.src.pipeline.process_video`)
+and rule-based safety intelligence workflow
+(`ai.src.safety_intelligence.real_detection_workflow.process_detection_export`)
+without modifying API contracts or holding DB locks during inference.
+
+Start independently from FastAPI:
+    cd backend
+    python -m app.worker
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import signal
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from .core.config import REPO_ROOT, Settings, get_settings
+from .db.base import utc_now
+from .db.models import (
+    Detection,
+    Incident,
+    ProcessingJob,
+    RiskAssessment,
+    SafetyScore,
+    Video,
+    Zone,
+)
+from .db.session import get_session_factory
+
+logger = logging.getLogger("constructsafe.worker")
+
+PIPELINE_VERSION = "si-v1"
+PipelineRunner = Callable[[Path, Path, dict[str, Any]], dict[str, Path]]
+
+
+def _ensure_repo_root_on_path() -> None:
+    root_str = str(REPO_ROOT)
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+
+
+def _default_pipeline_runner(
+    video_path: Path,
+    output_dir: Path,
+    config: dict[str, Any],
+) -> dict[str, Path]:
+    """Lazy-import AI pipeline so worker tests run without torch/ultralytics."""
+    _ensure_repo_root_on_path()
+    from ai.src.pipeline import process_video
+
+    return process_video(video_path, output_dir, config)
+
+
+def _resolve_video_path(upload_dir: Path, storage_path: str) -> Path:
+    """Resolve stored video path safely inside `upload_dir`."""
+    resolved_dir = upload_dir.resolve()
+    candidate = (resolved_dir / storage_path).resolve()
+    try:
+        candidate.relative_to(resolved_dir)
+    except ValueError as exc:
+        raise ValueError("Stored video path escapes upload directory.") from exc
+    return candidate
+
+
+def _load_active_ai_zones(db: Session) -> list[Any]:
+    """Load active DB zones and convert to `ai.src.safety_intelligence.schemas.Zone`."""
+    _ensure_repo_root_on_path()
+    from ai.src.safety_intelligence.schemas import Zone as AIZone
+
+    rows = db.execute(
+        select(Zone)
+        .where(Zone.is_active.is_(True))
+        .order_by(Zone.created_at.asc(), Zone.id.asc())
+    ).scalars().all()
+
+    ai_zones = []
+    for row in rows:
+        ai_zones.append(
+            AIZone(
+                zone_id=row.zone_id,
+                name=row.name,
+                zone_type=row.zone_type,
+                polygon=tuple((float(p[0]), float(p[1])) for p in row.polygon),
+                criticality=row.criticality,
+            )
+        )
+    return ai_zones
+
+
+def claim_next_queued_job(session_factory: sessionmaker[Session]) -> UUID | None:
+    """Atomically claim the oldest QUEUED job and release DB lock immediately.
+
+    Uses `SELECT ... FOR UPDATE SKIP LOCKED` on PostgreSQL and a conditional
+    `UPDATE ... WHERE status = 'QUEUED'` guard everywhere (safe on SQLite too).
+    """
+    with session_factory() as db:
+        dialect = db.bind.dialect.name if db.bind is not None else ""
+        stmt = (
+            select(ProcessingJob.id)
+            .where(ProcessingJob.status == "QUEUED")
+            .order_by(ProcessingJob.created_at.asc(), ProcessingJob.id.asc())
+            .limit(1)
+        )
+        if dialect == "postgresql":
+            stmt = stmt.with_for_update(skip_locked=True)
+
+        job_id = db.execute(stmt).scalar_one_or_none()
+        if job_id is None:
+            return None
+
+        now = utc_now()
+        result = db.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id, ProcessingJob.status == "QUEUED")
+            .values(
+                status="RUNNING",
+                stage="CLAIMED",
+                started_at=now,
+                progress_pct=0.0,
+                updated_at=now,
+            )
+        )
+        if result.rowcount != 1:
+            db.rollback()
+            return None
+
+        db.commit()
+        return job_id
+
+
+def _update_job_stage(
+    session_factory: sessionmaker[Session],
+    job_id: UUID,
+    *,
+    stage: str,
+    progress_pct: float | None = None,
+) -> None:
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        if job is None or job.status != "RUNNING":
+            return
+        job.stage = stage
+        if progress_pct is not None:
+            job.progress_pct = progress_pct
+        job.updated_at = utc_now()
+        db.commit()
+
+
+def _mark_job_failed(
+    session_factory: sessionmaker[Session],
+    job_id: UUID,
+    *,
+    error_code: str,
+    error_message: str,
+) -> None:
+    sanitized = (error_message or "Video processing failed.").strip()[:500]
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        if job is None or job.status in {"COMPLETED", "FAILED", "CANCELLED"}:
+            return
+        now = utc_now()
+        job.status = "FAILED"
+        job.error_code = error_code[:64]
+        job.error_message = sanitized
+        job.completed_at = now
+        job.updated_at = now
+        db.commit()
+
+
+def _resolve_zone_pk(db: Session, zone_ref: str | None) -> UUID | None:
+    if zone_ref is None:
+        return None
+    return db.execute(
+        select(Zone.id).where(Zone.zone_id == zone_ref)
+    ).scalar_one_or_none()
+
+
+def _persist_results_atomically(
+    session_factory: sessionmaker[Session],
+    *,
+    job_id: UUID,
+    video_id: UUID,
+    export_payload: dict[str, Any],
+    workflow_output: dict[str, Any],
+) -> None:
+    """Persist detections, incidents, score, risks, video metadata & complete job."""
+    assessment = workflow_output["assessment"]
+    score_data = assessment["safety_score"]
+    risk_rows = assessment["risk_assessments"]
+    incident_rows = assessment["incidents"]
+    video_meta = export_payload.get("video_metadata") or {}
+    model_meta = export_payload.get("model") or {}
+    frames = export_payload.get("frames") or []
+
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        video = db.get(Video, video_id)
+        if job is None or video is None:
+            raise RuntimeError("Job or video record disappeared before persistence.")
+        if job.status != "RUNNING":
+            return
+
+        # Update video metadata discovered by the CV pipeline.
+        if video_meta.get("duration_sec") is not None:
+            video.duration_sec = float(video_meta["duration_sec"])
+        if video_meta.get("width") is not None:
+            video.frame_width = int(video_meta["width"])
+        if video_meta.get("height") is not None:
+            video.frame_height = int(video_meta["height"])
+        if video_meta.get("source_fps") is not None:
+            video.fps = float(video_meta["source_fps"])
+        if video_meta.get("decoded_frames") is not None:
+            video.frame_count = int(video_meta["decoded_frames"])
+
+        # Persist frame-level detections (distinct from confirmed incidents).
+        for frame in frames:
+            frame_index = int(frame["frame_index"])
+            timestamp_sec = float(frame["timestamp_sec"])
+            for det in frame.get("detections") or []:
+                x1, y1, x2, y2 = (float(v) for v in det["bbox_xyxy"])
+                if x2 <= x1 or y2 <= y1:
+                    continue
+                class_name = str(det["class_name"])
+                db.add(
+                    Detection(
+                        video_id=video_id,
+                        job_id=job_id,
+                        frame_index=frame_index,
+                        timestamp_sec=timestamp_sec,
+                        class_raw=class_name,
+                        class_normalized=class_name.lower(),
+                        bbox_x1=x1,
+                        bbox_y1=y1,
+                        bbox_x2=x2,
+                        bbox_y2=y2,
+                        confidence=float(det["confidence"]),
+                        track_id=(
+                            str(det["track_id"])
+                            if det.get("track_id") is not None
+                            else None
+                        ),
+                        extra_metadata={"class_id": det.get("class_id")},
+                    )
+                )
+
+        # Resolve zone foreign keys once per distinct zone_ref.
+        zone_refs = {
+            item["zone_id"] for item in incident_rows if item.get("zone_id") is not None
+        } | {risk["zone_id"] for risk in risk_rows}
+        if score_data.get("assessment_scope") == "zone" and score_data.get("scope_id"):
+            zone_refs.add(score_data["scope_id"])
+        zone_pk_by_ref = {ref: _resolve_zone_pk(db, ref) for ref in zone_refs}
+
+        # Deduplicate incidents against existing (video_id, event_key) rows.
+        existing_keys = set(
+            db.execute(
+                select(Incident.event_key).where(Incident.video_id == video_id)
+            ).scalars().all()
+        )
+        seen_keys: set[str] = set()
+        for item in incident_rows:
+            event_key = item["event_key"]
+            if event_key in existing_keys or event_key in seen_keys:
+                continue
+            seen_keys.add(event_key)
+            db.add(
+                Incident(
+                    source_incident_id=item["incident_id"],
+                    video_id=video_id,
+                    job_id=job_id,
+                    zone_pk=zone_pk_by_ref.get(item.get("zone_id")),
+                    zone_id=item.get("zone_id"),
+                    event_key=event_key,
+                    event_type=item["event_type"],
+                    track_id=(
+                        str(item["track_id"])
+                        if item.get("track_id") is not None
+                        else None
+                    ),
+                    start_timestamp_sec=float(item["start_timestamp_sec"]),
+                    confirmed_timestamp_sec=float(item["confirmed_timestamp_sec"]),
+                    duration_sec=float(item["duration_sec"]),
+                    severity=item["severity"],
+                    confidence=float(item["confidence"]),
+                    evidence_frame_index=item.get("evidence_frame_index"),
+                    explanation=item["explanation"],
+                    factors=item.get("factors") or {},
+                    confirmation_status="CONFIRMED",
+                    status=item.get("status", "OPEN"),
+                )
+            )
+
+        # Coverage is intentionally unverified in V1 real_detection_workflow.
+        coverage_verified = False
+        score_zone_pk = (
+            zone_pk_by_ref.get(score_data.get("scope_id"))
+            if score_data.get("assessment_scope") == "zone"
+            else None
+        )
+        db.add(
+            SafetyScore(
+                video_id=video_id,
+                zone_pk=score_zone_pk,
+                job_id=job_id,
+                assessment_scope=score_data["assessment_scope"],
+                scope_id=score_data.get("scope_id"),
+                score=score_data.get("score"),
+                status=score_data["status"],
+                coverage_verified=coverage_verified,
+                incident_count=int(score_data["incident_count"]),
+                component_penalties=score_data.get("component_penalties") or {},
+                score_version=score_data["score_version"],
+                explanation=score_data["explanation"],
+            )
+        )
+
+        for risk in risk_rows:
+            db.add(
+                RiskAssessment(
+                    video_id=video_id,
+                    zone_pk=zone_pk_by_ref.get(risk["zone_id"]),
+                    job_id=job_id,
+                    zone_ref=risk["zone_id"],
+                    risk_level=risk["risk_level"],
+                    risk_score=risk.get("risk_score"),
+                    incident_count=int(risk["incident_count"]),
+                    severity_weighted_count=risk.get("severity_weighted_count"),
+                    contributors=risk.get("contributors") or [],
+                    method=risk.get("method", "RULE_BASED_RECURRENT_RISK"),
+                    coverage_verified=coverage_verified,
+                )
+            )
+
+        now = utc_now()
+        job.status = "COMPLETED"
+        job.stage = "COMPLETED"
+        job.progress_pct = 100.0
+        job.frames_processed = len(frames)
+        job.coverage_verified = coverage_verified
+        job.model_name = model_meta.get("name")
+        job.model_version = model_meta.get("version")
+        job.pipeline_version = PIPELINE_VERSION
+        job.completed_at = now
+        job.updated_at = now
+
+        db.commit()
+
+
+def process_claimed_job(
+    job_id: UUID,
+    *,
+    session_factory: sessionmaker[Session],
+    app_settings: Settings,
+    pipeline_runner: PipelineRunner | None = None,
+) -> bool:
+    """Execute one already-claimed RUNNING job end to end without holding DB locks."""
+    runner = pipeline_runner or _default_pipeline_runner
+
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        if job is None:
+            return False
+        video = db.get(Video, job.video_id)
+        if video is None:
+            _mark_job_failed(
+                session_factory,
+                job_id,
+                error_code="VIDEO_NOT_FOUND",
+                error_message="Associated video metadata record was not found.",
+            )
+            return False
+        video_id = video.id
+        storage_path = video.storage_path
+        active_zones = _load_active_ai_zones(db)
+
+    upload_dir = app_settings.resolve_path(app_settings.video_upload_dir)
+    try:
+        video_path = _resolve_video_path(upload_dir, storage_path)
+    except ValueError as exc:
+        _mark_job_failed(
+            session_factory,
+            job_id,
+            error_code="INVALID_VIDEO_PATH",
+            error_message=str(exc),
+        )
+        return False
+
+    if not video_path.is_file():
+        _mark_job_failed(
+            session_factory,
+            job_id,
+            error_code="VIDEO_FILE_MISSING",
+            error_message="Uploaded video file was not found in server storage.",
+        )
+        return False
+
+    if app_settings.ai_model_weights is None:
+        _mark_job_failed(
+            session_factory,
+            job_id,
+            error_code="MODEL_WEIGHTS_NOT_CONFIGURED",
+            error_message="AI_MODEL_WEIGHTS is not configured for the worker.",
+        )
+        return False
+
+    weights_path = app_settings.resolve_path(app_settings.ai_model_weights)
+    output_dir = app_settings.resolve_path(app_settings.worker_output_dir) / str(job_id)
+
+    try:
+        _update_job_stage(session_factory, job_id, stage="DETECTING", progress_pct=15.0)
+        pipeline_config: dict[str, Any] = {
+            "weights": str(weights_path),
+            "video_id": str(video_id),
+            "frame_stride": app_settings.ai_frame_stride,
+            "confidence": app_settings.ai_confidence,
+            "image_size": app_settings.ai_image_size,
+            "device": app_settings.ai_device or None,
+        }
+        outputs = runner(video_path, output_dir, pipeline_config)
+        detections_path = Path(outputs["detections.json"])
+        export_payload = json.loads(detections_path.read_text(encoding="utf-8"))
+
+        _update_job_stage(
+            session_factory,
+            job_id,
+            stage="SAFETY_ANALYSIS",
+            progress_pct=75.0,
+        )
+        _ensure_repo_root_on_path()
+        from ai.src.safety_intelligence.real_detection_workflow import (
+            process_detection_export,
+        )
+
+        video_meta = export_payload.get("video_metadata") or {}
+        frame_width = int(video_meta["width"])
+        frame_height = int(video_meta["height"])
+        # Adapt Member 1 `detections.json` schema (`class_name`, no top-level
+        # `source_video`/`bbox_format`) to Member 2 `load_detection_export()`.
+        adapted_frames = []
+        for frame in export_payload.get("frames") or []:
+            adapted_dets = []
+            for det in frame.get("detections") or []:
+                d = dict(det)
+                if "class" not in d and "class_name" in d:
+                    d["class"] = d["class_name"]
+                adapted_dets.append(d)
+            adapted_frames.append({**frame, "detections": adapted_dets})
+
+        adapted_export = {
+            **export_payload,
+            "source_video": export_payload.get("source_video") or video_path.name,
+            "bbox_format": export_payload.get("bbox_format") or "xyxy_pixels",
+            "frames": adapted_frames,
+        }
+        workflow_output = process_detection_export(
+            adapted_export,
+            frame_width=frame_width,
+            frame_height=frame_height,
+            zones=active_zones,
+        )
+
+        _update_job_stage(
+            session_factory,
+            job_id,
+            stage="PERSISTING",
+            progress_pct=90.0,
+        )
+        _persist_results_atomically(
+            session_factory,
+            job_id=job_id,
+            video_id=video_id,
+            export_payload=export_payload,
+            workflow_output=workflow_output,
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001 — isolate per-job failure cleanly
+        logger.exception("Processing job %s failed", job_id)
+        _mark_job_failed(
+            session_factory,
+            job_id,
+            error_code="PIPELINE_FAILED",
+            error_message=f"{type(exc).__name__}: {exc}",
+        )
+        return False
+
+
+def run_once(
+    *,
+    session_factory: sessionmaker[Session] | None = None,
+    app_settings: Settings | None = None,
+    pipeline_runner: PipelineRunner | None = None,
+) -> bool:
+    """Claim and process at most one queued job. Returns True if a job was claimed."""
+    settings = app_settings or get_settings()
+    factory = session_factory or get_session_factory()
+    job_id = claim_next_queued_job(factory)
+    if job_id is None:
+        return False
+    process_claimed_job(
+        job_id,
+        session_factory=factory,
+        app_settings=settings,
+        pipeline_runner=pipeline_runner,
+    )
+    return True
+
+
+def run_worker_loop(
+    *,
+    stop_event: threading.Event | None = None,
+    app_settings: Settings | None = None,
+) -> None:
+    """Continuously poll for QUEUED jobs until stop_event is set."""
+    settings = app_settings or get_settings()
+    stopper = stop_event or threading.Event()
+    poll_interval = max(0.25, float(settings.worker_poll_interval_sec))
+
+    logger.info("ConstructSafe AI worker started (poll interval %.2fs).", poll_interval)
+    while not stopper.is_set():
+        processed = run_once(app_settings=settings)
+        if not processed:
+            stopper.wait(poll_interval)
+    logger.info("ConstructSafe AI worker stopped.")
+
+
+def main() -> int:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    stop_event = threading.Event()
+
+    def _handle_signal(_signum: int, _frame: Any) -> None:
+        logger.info("Shutdown signal received; finishing current job if any.")
+        stop_event.set()
+
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
+    run_worker_loop(stop_event=stop_event)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -6,15 +6,31 @@ const workflowSteps = [
   { number: '03', label: 'Review findings' },
 ]
 
-function VideoAnalysisOverview() {
+function VideoAnalysisOverview({ onOpenVideoAnalysis }) {
+  const isInteractive = Boolean(onOpenVideoAnalysis)
+
   return (
-    <section className="panel analysis-panel" aria-labelledby="analysis-title">
+    <section
+      className={`panel analysis-panel${isInteractive ? ' analysis-panel-interactive' : ''}`}
+      aria-labelledby="analysis-title"
+    >
       <div className="panel-heading analysis-heading">
         <div>
           <span className="section-kicker">VIDEO WORKSPACE</span>
           <h2 id="analysis-title">Video analysis</h2>
           <p className="panel-description">Recorded footage review</p>
         </div>
+        {isInteractive && (
+          <button
+            aria-label="Open Video Analysis workspace"
+            className="analysis-panel-trigger"
+            onClick={onOpenVideoAnalysis}
+            type="button"
+          >
+            <span>Open</span>
+            <Icon name="chevron" size={15} />
+          </button>
+        )}
       </div>
 
       <div className="analysis-empty-state">

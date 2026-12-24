@@ -74,6 +74,7 @@ def test_submit_results_posts_to_job_results_endpoint() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         captured["url"] = str(request.url)
         captured["body"] = json.loads(request.content)
+        captured["token"] = request.headers.get("X-Worker-Token")
         return httpx.Response(200, json={"status": "COMPLETED", "replayed": False})
 
     transport = httpx.MockTransport(handler)
@@ -81,11 +82,13 @@ def test_submit_results_posts_to_job_results_endpoint() -> None:
         api_base_url="http://testserver/",
         job_id=job_id,
         payload={"coverage_verified": False, "frames_processed": 1, "result": {}},
+        worker_token="unit-test-secret",
         transport=transport,
     )
     assert response.status_code == 200
     assert captured["url"] == f"http://testserver/api/v1/jobs/{job_id}/results"
     assert captured["body"]["frames_processed"] == 1
+    assert captured["token"] == "unit-test-secret"
 
 
 def test_main_returns_error_for_missing_file(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:

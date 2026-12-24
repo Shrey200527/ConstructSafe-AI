@@ -8,8 +8,9 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.core.config import Settings, get_settings
+from app.core.security import create_access_token
 from app.db.base import Base
-from app.db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, Video
+from app.db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, User, Video
 from app.db.session import get_db
 from app.main import app
 from fastapi.testclient import TestClient
@@ -43,7 +44,35 @@ def test_env(tmp_path: Path):
         video_upload_dir=upload_dir,
         max_video_upload_size_bytes=2048,
         database_url="sqlite:///:memory:",
+        jwt_secret_key="test-jwt-secret-key-at-least-32-bytes-long!",
+        worker_api_token="test-worker-token-secret",
     )
+
+    with TestingSessionLocal() as db:
+        officer = User(
+            full_name="Safety Officer",
+            email="officer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="SAFETY_OFFICER",
+            is_active=True,
+        )
+        viewer = User(
+            full_name="Read Only Viewer",
+            email="viewer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="VIEWER",
+            is_active=True,
+        )
+        db.add_all([officer, viewer])
+        db.commit()
+        db.refresh(officer)
+        db.refresh(viewer)
+        officer_token, _ = create_access_token(
+            user_id=officer.id, role=officer.role, app_settings=test_settings
+        )
+        viewer_token, _ = create_access_token(
+            user_id=viewer.id, role=viewer.role, app_settings=test_settings
+        )
 
     def _override_get_db():
         session = TestingSessionLocal()
@@ -57,6 +86,8 @@ def test_env(tmp_path: Path):
 
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
+            client.headers.update({"Authorization": f"Bearer {officer_token}"})
+            client.viewer_headers = {"Authorization": f"Bearer {viewer_token}"}  # type: ignore[attr-defined]
             yield client, TestingSessionLocal
     finally:
         app.dependency_overrides.clear()
@@ -386,3 +417,32 @@ def test_root_and_health_endpoints_still_ok(test_env) -> None:
 
     assert client.get("/").status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def test_video_and_job_get_require_jwt_and_allow_viewer(test_env) -> None:
+    client, _session_factory = test_env
+    upload = client.post(
+        "/api/v1/videos",
+        files={"file": ("auth_check.mp4", VALID_MP4_BYTES, "video/mp4")},
+    )
+    assert upload.status_code == 202
+    links = upload.json()["links"]
+
+    # Viewer can read video and job details.
+    assert client.get(links["video"], headers=client.viewer_headers).status_code == 200  # type: ignore[attr-defined]
+    assert client.get(links["job"], headers=client.viewer_headers).status_code == 200  # type: ignore[attr-defined]
+
+    # Unauthenticated requests are rejected.
+    saved = client.headers.pop("Authorization")
+    try:
+        assert client.get(links["video"]).status_code == 401
+        assert client.get(links["job"]).status_code == 401
+    finally:
+        client.headers["Authorization"] = saved
+
+    # Worker-only endpoints must reject user JWTs (401).
+    jwt_status = client.post(
+        f"{links['job']}/status",
+        json={"status": "RUNNING"},
+    )
+    assert jwt_status.status_code == 401
