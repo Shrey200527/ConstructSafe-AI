@@ -5,12 +5,21 @@ from .api.v1.jobs import router as jobs_router
 from .api.v1.videos import router as videos_router
 from .core.config import settings
 from .core.errors import register_exception_handlers
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title=settings.app_name,
     description=settings.app_description,
     version=settings.app_version,
     debug=settings.debug,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 register_exception_handlers(app)
