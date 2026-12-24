@@ -51,3 +51,9 @@ build/
 # Logs and temporary files
 *.log
 .DS_Store
+# Local pipeline files
+input/
+output/
+outputs/
+DATASET/
+weights/
