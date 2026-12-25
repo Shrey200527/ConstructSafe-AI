@@ -444,6 +444,14 @@ def process_claimed_job(
         return False
 
     weights_path = app_settings.resolve_path(app_settings.ai_model_weights)
+    if not weights_path.is_file():
+        _mark_job_failed(
+            session_factory,
+            job_id,
+            error_code="MODEL_WEIGHTS_FILE_MISSING",
+            error_message=f"Configured AI model weights file was not found: {weights_path}",
+        )
+        return False
     # Each processing attempt gets a fresh directory. This prevents stale
     # outputs from a previous failed attempt from blocking a retry.
     attempt_id = uuid4().hex
