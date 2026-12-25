@@ -47,3 +47,29 @@ textarea:focus-visible {
   color: #172431;
   background: #ffe0bb;
 }
+
+.video-results-incident-list {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.video-results-incident {
+  padding: 14px;
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 10px;
+}
+
+.video-results-incident .video-workflow-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.video-results-json {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}

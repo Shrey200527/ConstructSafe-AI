@@ -1,9 +1,12 @@
+
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/layout/Icon.jsx'
 import VideoUploadPanel from '../components/video-analysis/VideoUploadPanel.jsx'
 import {
   getJobStatus,
   getVideoDetails,
+  listIncidents,
+  mapApiIncidentToDisplay,
 } from '../services/videoAnalysisService.js'
 
 const POLL_INTERVAL_MS = 2500
@@ -20,6 +23,7 @@ function formatProgress(job) {
   if (job.progress_pct === null || job.progress_pct === undefined) {
     return 'Indeterminate'
   }
+
   return `${job.progress_pct}%`
 }
 
@@ -41,7 +45,9 @@ function JobStatusCard({
   return (
     <section className="video-workflow-card" aria-labelledby="job-status-title">
       <div className="video-workflow-card-heading">
-        <span className="workflow-card-icon"><Icon name="clock" size={20} /></span>
+        <span className="workflow-card-icon">
+          <Icon name="clock" size={20} />
+        </span>
         <div>
           <span className="section-kicker">PROCESSING JOB</span>
           <h2 id="job-status-title">{job?.status ?? upload.status}</h2>
@@ -73,7 +79,8 @@ function JobStatusCard({
         </dl>
       ) : (
         <p className="video-workflow-description">
-          Job {upload.job_id} accepted with status {upload.status}. Waiting for the first status update…
+          Job {upload.job_id} accepted with status {upload.status}. Waiting for the
+          first status update…
         </p>
       )}
 
@@ -127,12 +134,158 @@ function JobStatusCard({
             {videoDetails?.source_filename
               ? `Video: ${videoDetails.source_filename}${videoDetails.site_name ? ` · Site: ${videoDetails.site_name}` : ''}${videoDetails.frame_width && videoDetails.frame_height ? ` · ${videoDetails.frame_width}×${videoDetails.frame_height}` : ''}${videoDetails.fps ? ` · ${videoDetails.fps} FPS` : ''}${videoDetails.duration_sec ? ` · ${videoDetails.duration_sec}s` : ''}`
               : 'Video metadata unavailable.'}
-            {' · '}Coverage: {job.coverage_verified ? 'Verified' : 'Insufficient coverage (scores withheld)'}.
-            {' · '}Annotated playback &amp; frame evidence links are not served by the API.
-            {' · '}Behaviour analysis and PPE compliance percentages are not computed from this endpoint.
+            {' · '}Coverage: {job.coverage_verified
+              ? 'Verified'
+              : 'Insufficient coverage (scores withheld)'}.
+            {' · '}Annotated playback &amp; frame evidence links are not served by
+            the API.
+            {' · '}Behaviour analysis and PPE compliance percentages are not
+            computed from this endpoint.
           </span>
         </div>
       )}
+    </section>
+  )
+}
+
+function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
+  if (!job || job.status !== 'COMPLETED') {
+    return null
+  }
+
+  const summary = videoDetails?.summary
+  const metadata = job.analysis_metadata
+
+  return (
+    <section className="video-workflow-card" aria-labelledby="video-results-title">
+      <div className="video-workflow-card-heading">
+        <span className="workflow-card-icon">
+          <Icon name="shield" size={20} />
+        </span>
+        <div>
+          <span className="section-kicker">VIDEO RESULTS</span>
+          <h2 id="video-results-title">Analysis results</h2>
+        </div>
+      </div>
+
+      <dl className="selected-video-metadata">
+        <div>
+          <dt>Confirmed incidents</dt>
+          <dd>{summary?.confirmed_incident_count ?? 'Unavailable'}</dd>
+        </div>
+        <div>
+          <dt>Safety score</dt>
+          <dd>{summary?.safety_score?.score ?? 'Withheld / unavailable'}</dd>
+        </div>
+        <div>
+          <dt>Score status</dt>
+          <dd>{summary?.safety_score?.status ?? 'Unavailable'}</dd>
+        </div>
+        <div>
+          <dt>Risk status</dt>
+          <dd>{summary?.risk_status ?? 'Unavailable'}</dd>
+        </div>
+      </dl>
+
+      {summary?.safety_score?.score_version && (
+        <p className="video-workflow-description">
+          Safety score version: {summary.safety_score.score_version}
+        </p>
+      )}
+
+      <div className="video-contract-reminder">
+        <strong>Confirmed incidents</strong>
+
+        {incidentsError ? (
+          <span role="alert">{incidentsError}</span>
+        ) : incidents === null ? (
+          <span>Loading incident records…</span>
+        ) : incidents.length === 0 ? (
+          <span>No confirmed incident records were returned for this video.</span>
+        ) : (
+          <div className="video-results-incident-list">
+            {incidents.map((incident) => (
+              <article
+                className="video-results-incident"
+                key={incident.incidentId}
+              >
+                <div className="video-workflow-card-heading">
+                  <strong>{incident.event}</strong>
+                  <span>{incident.severity}</span>
+                </div>
+
+                <dl className="selected-video-metadata">
+                  <div>
+                    <dt>Location / zone</dt>
+                    <dd>{incident.location}</dd>
+                  </div>
+                  <div>
+                    <dt>Confidence</dt>
+                    <dd>
+                      {typeof incident.confidence === 'number'
+                        ? `${(incident.confidence * 100).toFixed(1)}%`
+                        : 'Unavailable'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Lifecycle status</dt>
+                    <dd>{incident.status}</dd>
+                  </div>
+                </dl>
+
+                <p className="video-workflow-description">
+                  {incident.explanation}
+                </p>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="video-contract-reminder">
+        <strong>AI analysis diagnostics</strong>
+
+        {metadata ? (
+          <>
+            <span>
+              Tracking:{' '}
+              {metadata.tracking_available === true
+                ? 'Available'
+                : metadata.tracking_available === false
+                  ? 'Unavailable'
+                  : 'Not reported'}
+              . Behaviour: {metadata.behaviour_status ?? 'Not reported'}.
+            </span>
+
+            {metadata.ppe_observation_summary && (
+              <div>
+                <p>
+                  <strong>PPE observation summary</strong>
+                </p>
+                <pre className="video-results-json">
+                  {JSON.stringify(metadata.ppe_observation_summary, null, 2)}
+                </pre>
+              </div>
+            )}
+
+            {Array.isArray(metadata.limitations) &&
+              metadata.limitations.length > 0 && (
+                <div>
+                  <p>
+                    <strong>Analysis limitations</strong>
+                  </p>
+                  <ul>
+                    {metadata.limitations.map((limitation, index) => (
+                      <li key={`${index}-${limitation}`}>{limitation}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+          </>
+        ) : (
+          <span>Analysis diagnostics were not returned by the job API.</span>
+        )}
+      </div>
     </section>
   )
 }
@@ -144,22 +297,29 @@ function VideoAnalysisPage({
   userRole = 'SAFETY_OFFICER',
 }) {
   const canUpload = userRole === 'ADMIN' || userRole === 'SAFETY_OFFICER'
+
   const [upload, setUpload] = useState(null)
   const [job, setJob] = useState(null)
   const [videoDetails, setVideoDetails] = useState(null)
+  const [incidents, setIncidents] = useState(null)
+  const [incidentsError, setIncidentsError] = useState('')
   const [pollError, setPollError] = useState('')
   const [pollStopped, setPollStopped] = useState(false)
   const [isRetryingPoll, setIsRetryingPoll] = useState(false)
   const [pollAttempt, setPollAttempt] = useState(0)
+
   const pollFailures = useRef(0)
   const activeSessionRef = useRef(0)
 
   function handleUploadStart() {
     activeSessionRef.current += 1
     pollFailures.current = 0
+
     setUpload(null)
     setJob(null)
     setVideoDetails(null)
+    setIncidents(null)
+    setIncidentsError('')
     setPollError('')
     setPollStopped(false)
     setIsRetryingPoll(false)
@@ -168,18 +328,26 @@ function VideoAnalysisPage({
   function handleUploadAccepted(result) {
     activeSessionRef.current += 1
     pollFailures.current = 0
+
     setUpload(result)
     setJob(null)
     setVideoDetails(null)
+    setIncidents(null)
+    setIncidentsError('')
     setPollError('')
     setPollStopped(false)
     setIsRetryingPoll(false)
   }
 
   function handleRetryPoll() {
-    if (!upload?.job_id || (job && TERMINAL_STATUSES.has(job.status)) || isRetryingPoll) {
+    if (
+      !upload?.job_id ||
+      (job && TERMINAL_STATUSES.has(job.status)) ||
+      isRetryingPoll
+    ) {
       return
     }
+
     pollFailures.current = 0
     setPollError('')
     setPollStopped(false)
@@ -194,61 +362,103 @@ function VideoAnalysisPage({
 
     const controller = new AbortController()
     const sessionId = activeSessionRef.current
+
     let timer = null
     let failures = 0
 
     async function poll() {
       try {
         const status = await getJobStatus(upload.job_id)
-        if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
+
+        if (
+          controller.signal.aborted ||
+          activeSessionRef.current !== sessionId
+        ) {
           return
         }
+
         failures = 0
         pollFailures.current = 0
+
         setJob(status)
         setPollError('')
         setPollStopped(false)
         setIsRetryingPoll(false)
 
-        if (TERMINAL_STATUSES.has(status.status)) {
-          if (status.status === 'COMPLETED' && upload.video_id) {
-            try {
-              const details = await getVideoDetails(upload.video_id)
-              if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
-                setVideoDetails(details)
-              }
-            } catch {
-              // Video details are supplementary; job status already shown.
-            }
+        if (status.status === 'COMPLETED' && upload.video_id) {
+          const [detailsResult, incidentsResult] = await Promise.allSettled([
+            getVideoDetails(upload.video_id),
+            listIncidents({
+              videoId: upload.video_id,
+              limit: 100,
+            }),
+          ])
+
+          if (
+            controller.signal.aborted ||
+            activeSessionRef.current !== sessionId
+          ) {
+            return
           }
+
+          if (detailsResult.status === 'fulfilled') {
+            setVideoDetails(detailsResult.value)
+          }
+
+          if (incidentsResult.status === 'fulfilled') {
+            const incidentItems = incidentsResult.value.items ?? []
+            setIncidents(incidentItems.map(mapApiIncidentToDisplay))
+            setIncidentsError('')
+          } else {
+            setIncidentsError(
+              'Unable to load incident records for this video.',
+            )
+          }
+        }
+
+        if (TERMINAL_STATUSES.has(status.status)) {
           return
         }
       } catch (error) {
-        if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
+        if (
+          controller.signal.aborted ||
+          activeSessionRef.current !== sessionId
+        ) {
           return
         }
+
         setIsRetryingPoll(false)
         failures += 1
         pollFailures.current = failures
+
         if (error?.status === 404) {
           setPollError('Processing job was not found on the backend.')
           setPollStopped(true)
           return
         }
+
         if (failures >= MAX_POLL_FAILURES) {
-          setPollError('Lost contact with the backend while polling job status.')
+          setPollError(
+            'Lost contact with the backend while polling job status.',
+          )
           setPollStopped(true)
           return
         }
       }
-      if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
+
+      if (
+        !controller.signal.aborted &&
+        activeSessionRef.current === sessionId
+      ) {
         timer = setTimeout(poll, POLL_INTERVAL_MS)
       }
     }
 
     poll()
+
     return () => {
       controller.abort()
+
       if (timer) {
         clearTimeout(timer)
       }
@@ -270,6 +480,7 @@ function VideoAnalysisPage({
           <h1>Video Analysis</h1>
           <p>Upload recorded site footage and track its processing job.</p>
         </div>
+
         <span className="video-connection-status">
           <span aria-hidden="true" />
           {connectionLabel}
@@ -278,7 +489,9 @@ function VideoAnalysisPage({
 
       {backendReachable === false && (
         <div className="video-integration-notice" role="alert">
-          <span className="video-notice-icon"><Icon name="warning" size={19} /></span>
+          <span className="video-notice-icon">
+            <Icon name="warning" size={19} />
+          </span>
           <div className="video-integration-notice-body">
             <div>
               <strong>Backend unreachable</strong>
@@ -287,6 +500,7 @@ function VideoAnalysisPage({
                 server is running, then try reconnecting.
               </p>
             </div>
+
             {onRetryConnection && (
               <button
                 className="video-retry-button"
@@ -308,14 +522,17 @@ function VideoAnalysisPage({
             onUploadStart={handleUploadStart}
           />
         ) : (
-          <section className="video-workflow-card" aria-label="Read-only video access">
+          <section
+            className="video-workflow-card"
+            aria-label="Read-only video access"
+          >
             <div className="readonly-notice" role="note">
               <Icon name="shield" size={18} />
               <div>
                 <strong>Read-only access</strong>
                 <span>
-                  Your account role ({userRole.replaceAll('_', ' ')}) can review processing
-                  status and results, but cannot upload new videos.
+                  Your account role ({userRole.replaceAll('_', ' ')}) can review
+                  processing status and results, but cannot upload new videos.
                 </span>
               </div>
             </div>
@@ -333,18 +550,32 @@ function VideoAnalysisPage({
             videoDetails={videoDetails}
           />
 
-          <aside className="video-workflow-card" aria-labelledby="video-workflow-title">
+          <VideoResultsCard
+            incidents={incidents}
+            incidentsError={incidentsError}
+            job={job}
+            videoDetails={videoDetails}
+          />
+
+          <aside
+            className="video-workflow-card"
+            aria-labelledby="video-workflow-title"
+          >
             <div className="video-workflow-card-heading">
-              <span className="workflow-card-icon"><Icon name="shield" size={20} /></span>
+              <span className="workflow-card-icon">
+                <Icon name="shield" size={20} />
+              </span>
               <div>
                 <span className="section-kicker">WORKFLOW STATUS</span>
                 <h2 id="video-workflow-title">Recorded video pipeline</h2>
               </div>
             </div>
+
             <p className="video-workflow-description">
               Uploaded footage is queued for the analysis pipeline. Job progress
               is polled from the backend until a terminal state is reached.
             </p>
+
             <ol className="video-workflow-list">
               {workflowNotes.map((note, index) => (
                 <li key={note}>
@@ -353,11 +584,12 @@ function VideoAnalysisPage({
                 </li>
               ))}
             </ol>
+
             <div className="video-contract-reminder">
               <strong>Processing note</strong>
               <span>
-                Uploaded footage is stored and queued on the backend. Results appear
-                here once the processing job reaches a completed state.
+                Uploaded footage is stored and queued on the backend. Results
+                appear here once the processing job reaches a completed state.
               </span>
             </div>
           </aside>
