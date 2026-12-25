@@ -22,7 +22,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -444,7 +444,14 @@ def process_claimed_job(
         return False
 
     weights_path = app_settings.resolve_path(app_settings.ai_model_weights)
-    output_dir = app_settings.resolve_path(app_settings.worker_output_dir) / str(job_id)
+    # Each processing attempt gets a fresh directory. This prevents stale
+    # outputs from a previous failed attempt from blocking a retry.
+    attempt_id = uuid4().hex
+    output_dir = (
+        app_settings.resolve_path(app_settings.worker_output_dir)
+        / str(job_id)
+        / f"attempt_{attempt_id}"
+    )
 
     try:
         _update_job_stage(session_factory, job_id, stage="DETECTING", progress_pct=15.0)
