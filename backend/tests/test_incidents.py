@@ -8,8 +8,9 @@ from uuid import UUID, uuid4
 
 import pytest
 from app.core.config import Settings, get_settings
+from app.core.security import create_access_token
 from app.db.base import Base
-from app.db.models import Incident, ProcessingJob, Video
+from app.db.models import Incident, ProcessingJob, User, Video
 from app.db.session import get_db
 from app.main import app
 from fastapi.testclient import TestClient
@@ -43,7 +44,34 @@ def test_env(tmp_path: Path):
         video_upload_dir=upload_dir,
         max_video_upload_size_bytes=2048,
         database_url="sqlite:///:memory:",
+        jwt_secret_key="test-jwt-secret-key-at-least-32-bytes-long!",
     )
+
+    with TestingSessionLocal() as db:
+        officer = User(
+            full_name="Safety Officer",
+            email="officer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="SAFETY_OFFICER",
+            is_active=True,
+        )
+        viewer = User(
+            full_name="Read Only Viewer",
+            email="viewer@constructsafe.test",
+            password_hash="$argon2id$placeholder",
+            role="VIEWER",
+            is_active=True,
+        )
+        db.add_all([officer, viewer])
+        db.commit()
+        db.refresh(officer)
+        db.refresh(viewer)
+        officer_token, _ = create_access_token(
+            user_id=officer.id, role=officer.role, app_settings=test_settings
+        )
+        viewer_token, _ = create_access_token(
+            user_id=viewer.id, role=viewer.role, app_settings=test_settings
+        )
 
     def _override_get_db():
         session = TestingSessionLocal()
@@ -57,6 +85,8 @@ def test_env(tmp_path: Path):
 
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
+            client.headers.update({"Authorization": f"Bearer {officer_token}"})
+            client.viewer_headers = {"Authorization": f"Bearer {viewer_token}"}  # type: ignore[attr-defined]
             yield client, TestingSessionLocal
     finally:
         app.dependency_overrides.clear()
@@ -65,7 +95,7 @@ def test_env(tmp_path: Path):
 
 def _seed_incidents(session_factory):
     """Seed two videos, two jobs, three confirmed incidents, and one unconfirmed record."""
-    base_time = datetime(2026, 12, 24, 10, 0, 0, tzinfo=timezone.utc)  # noqa: UP017
+    base_time = datetime(2026, 12, 24, 10, 0, 0, tzinfo=timezone.utc)
     inc_tie_low = UUID("00000000-0000-0000-0000-000000000010")
     inc_tie_high = UUID("00000000-0000-0000-0000-000000000020")
     inc_older = UUID("00000000-0000-0000-0000-000000000005")
@@ -365,3 +395,23 @@ def test_video_upload_and_retrieval_remain_functional(test_env) -> None:
     assert client.get(links["job"]).status_code == 200
     assert client.get("/").status_code == 200
     assert client.get("/health").status_code == 200
+
+
+def test_incidents_require_jwt_and_allow_viewer(test_env) -> None:
+    client, session_factory = test_env
+    seeded = _seed_incidents(session_factory)
+
+    # Viewer can read incident list and details.
+    assert client.get("/api/v1/incidents", headers=client.viewer_headers).status_code == 200  # type: ignore[attr-defined]
+    assert client.get(
+        f"/api/v1/incidents/{seeded['older']}",
+        headers=client.viewer_headers,  # type: ignore[attr-defined]
+    ).status_code == 200
+
+    # Unauthenticated requests are rejected.
+    saved = client.headers.pop("Authorization")
+    try:
+        assert client.get("/api/v1/incidents").status_code == 401
+        assert client.get(f"/api/v1/incidents/{seeded['older']}").status_code == 401
+    finally:
+        client.headers["Authorization"] = saved

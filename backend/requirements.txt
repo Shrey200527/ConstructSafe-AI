@@ -5,6 +5,9 @@ python-multipart
 opencv-python-headless
 sqlalchemy
 psycopg[binary]
+PyJWT
+argon2-cffi
+fpdf2
 pytest
 httpx>=0.27.0,<0.29.0
 ruff

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...core.auth import require_roles
 from ...core.errors import AppAPIError
 from ...db.models import Incident
 from ...db.session import get_db
@@ -52,6 +53,7 @@ def _to_incident_response(incident: Incident) -> IncidentResponse:
     "",
     status_code=status.HTTP_200_OK,
     response_model=IncidentListResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
 )
 def list_incidents(
     db: Annotated[Session, Depends(get_db)],
@@ -107,6 +109,7 @@ def list_incidents(
     "/{incident_id}",
     status_code=status.HTTP_200_OK,
     response_model=IncidentResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
 )
 def get_incident(
     incident_id: UUID,

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ...core.auth import require_roles
 from ...core.config import Settings, get_settings
 from ...core.errors import AppAPIError
 from ...db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, Video
@@ -29,6 +30,7 @@ router = APIRouter(prefix="/videos", tags=["videos"])
     "",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=VideoUploadResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER"))],
 )
 async def upload_video(
     file: Annotated[UploadFile, File()],
@@ -113,6 +115,7 @@ async def upload_video(
     "/{video_id}",
     status_code=status.HTTP_200_OK,
     response_model=VideoDetailResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
 )
 def get_video(
     video_id: UUID,

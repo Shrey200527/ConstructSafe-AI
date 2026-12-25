@@ -1,9 +1,14 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.v1.analytics import router as analytics_router
+from .api.v1.auth import router as auth_router
 from .api.v1.incidents import router as incidents_router
 from .api.v1.jobs import router as jobs_router
+from .api.v1.reports import router as reports_router
+from .api.v1.users import router as users_router
 from .api.v1.videos import router as videos_router
+from .api.v1.zones import router as zones_router
 from .core.config import settings
 from .core.errors import register_exception_handlers
 
@@ -23,9 +28,14 @@ app.add_middleware(
 )
 
 register_exception_handlers(app)
+app.include_router(auth_router, prefix=settings.api_v1_prefix)
+app.include_router(users_router, prefix=settings.api_v1_prefix)
 app.include_router(videos_router, prefix=settings.api_v1_prefix)
 app.include_router(jobs_router, prefix=settings.api_v1_prefix)
 app.include_router(incidents_router, prefix=settings.api_v1_prefix)
+app.include_router(zones_router, prefix=settings.api_v1_prefix)
+app.include_router(analytics_router, prefix=settings.api_v1_prefix)
+app.include_router(reports_router, prefix=settings.api_v1_prefix)
 
 
 @app.get("/")

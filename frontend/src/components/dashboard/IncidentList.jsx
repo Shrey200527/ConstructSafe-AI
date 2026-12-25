@@ -1,3 +1,5 @@
+import Icon from '../layout/Icon.jsx'
+
 function formatDetailTimestamp(isoTimestamp) {
   const date = new Date(isoTimestamp)
   if (Number.isNaN(date.getTime())) {
@@ -10,7 +12,17 @@ function formatDetailTimestamp(isoTimestamp) {
   }).format(date)
 }
 
-function IncidentList({ incidents, mode = 'demo', selectedIncident = null, detail = null, detailLoading = false, onSelectIncident }) {
+function IncidentList({
+  incidents,
+  mode = 'demo',
+  selectedIncident = null,
+  detail = null,
+  detailLoading = false,
+  detailError = '',
+  onSelectIncident,
+  onRetryDetail,
+}) {
+  const isLoading = mode === 'loading'
   const isLive = mode === 'live'
   const formatIncidentDate = (date) => new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -25,10 +37,16 @@ function IncidentList({ incidents, mode = 'demo', selectedIncident = null, detai
           <span className="section-kicker">REVIEW QUEUE</span>
           <h2 id="incidents-title">Recent incidents</h2>
           <p className="panel-description">
-            {isLive ? 'Confirmed incidents from the backend API' : 'DEMO records · illustrative event classifications'}
+            {isLoading
+              ? 'Loading confirmed incidents from the backend API…'
+              : isLive
+                ? 'Confirmed incidents from the backend API'
+                : 'DEMO records · illustrative event classifications'}
           </p>
         </div>
-        <span className="demo-chip">{isLive ? 'LIVE' : 'DEMO'}</span>
+        <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
+          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO'}
+        </span>
       </div>
 
       <div
@@ -49,25 +67,58 @@ function IncidentList({ incidents, mode = 'demo', selectedIncident = null, detai
             </tr>
           </thead>
           <tbody>
-            {incidents.length === 0 && (
+            {isLoading && (
+              <tr>
+                <td className="incident-location" colSpan={6} role="status" aria-live="polite">
+                  Loading confirmed incidents…
+                </td>
+              </tr>
+            )}
+            {!isLoading && incidents.length === 0 && (
               <tr>
                 <td className="incident-location" colSpan={6}>
                   {isLive ? 'No confirmed incidents stored yet.' : 'No incidents in the selected range.'}
                 </td>
               </tr>
             )}
-            {incidents.map((incident) => {
+            {!isLoading && incidents.map((incident) => {
+              const isSelectable = isLive && Boolean(onSelectIncident)
               const isSelected = selectedIncident?.incidentId === incident.incidentId
               return (
                 <tr
                   className={isSelected ? 'incident-row-selected' : undefined}
                   key={incident.id}
-                  onClick={isLive && onSelectIncident ? () => onSelectIncident(incident) : undefined}
-                  style={isLive && onSelectIncident ? { cursor: 'pointer' } : undefined}
+                  onClick={isSelectable
+                    ? (event) => {
+                        if (event.target.closest('button, a, input, select, textarea')) {
+                          return
+                        }
+                        onSelectIncident(incident)
+                      }
+                    : undefined}
+                  style={isSelectable ? { cursor: 'pointer' } : undefined}
                 >
                   <td>
-                    <span className="incident-event">{incident.event}</span>
-                    <span className="incident-id">{incident.id}</span>
+                    {isSelectable ? (
+                      <button
+                        aria-label={`View details for ${incident.event}, ${incident.id}, ${incident.severity} severity`}
+                        aria-pressed={isSelected}
+                        className="incident-row-button"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onSelectIncident(incident)
+                        }}
+                        type="button"
+                      >
+                        <span className="incident-event">{incident.event}</span>
+                        <span className="incident-id">{incident.id}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <span className="incident-event">{incident.event}</span>
+                        <span className="incident-id">{incident.id}</span>
+                      </>
+                    )}
                   </td>
                   <td className="incident-location">{incident.location}</td>
                   <td className="incident-time">
@@ -105,8 +156,29 @@ function IncidentList({ incidents, mode = 'demo', selectedIncident = null, detai
             <strong>{selectedIncident.event}</strong>
             <span className="incident-id">{selectedIncident.incidentId}</span>
           </div>
-          {detailLoading && <p className="panel-description">Loading incident details…</p>}
-          {detail && !detailLoading && (
+          {detailLoading && (
+            <p className="panel-description" role="status">
+              Loading incident details…
+            </p>
+          )}
+          {!detailLoading && detailError && (
+            <div className="incident-detail-error" role="alert">
+              <div className="incident-detail-error-message">
+                <Icon name="warning" size={16} />
+                <span>{detailError}</span>
+              </div>
+              {onRetryDetail && (
+                <button
+                  className="incident-detail-retry"
+                  onClick={onRetryDetail}
+                  type="button"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+          {detail && !detailLoading && !detailError && (
             <dl className="selected-video-metadata">
               <div>
                 <dt>Explanation</dt>
@@ -134,7 +206,11 @@ function IncidentList({ incidents, mode = 'demo', selectedIncident = null, detai
       )}
 
       <p className="table-footnote">
-        {isLive ? 'Confirmed incidents retrieved from GET /api/v1/incidents' : 'Sample incident records · not generated by AI'}
+        {isLoading
+          ? 'Requesting confirmed incidents from GET /api/v1/incidents'
+          : isLive
+            ? 'Confirmed incidents retrieved from GET /api/v1/incidents'
+            : 'Sample incident records · not generated by AI'}
       </p>
     </section>
   )

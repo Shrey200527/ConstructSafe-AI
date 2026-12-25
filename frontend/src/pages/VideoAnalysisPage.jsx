@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/layout/Icon.jsx'
 import VideoUploadPanel from '../components/video-analysis/VideoUploadPanel.jsx'
 import {
-  checkBackendHealth,
   getJobStatus,
   getVideoDetails,
 } from '../services/videoAnalysisService.js'
@@ -24,10 +23,20 @@ function formatProgress(job) {
   return `${job.progress_pct}%`
 }
 
-function JobStatusCard({ upload, job, videoDetails, pollError }) {
+function JobStatusCard({
+  upload,
+  job,
+  videoDetails,
+  pollError,
+  pollStopped,
+  isRetryingPoll,
+  onRetryPoll,
+}) {
   if (!upload) {
     return null
   }
+
+  const isTerminal = Boolean(job && TERMINAL_STATUSES.has(job.status))
 
   return (
     <section className="video-workflow-card" aria-labelledby="job-status-title">
@@ -76,21 +85,51 @@ function JobStatusCard({ upload, job, videoDetails, pollError }) {
       )}
 
       {pollError && (
-        <p className="video-validation-error" role="alert">
-          <Icon name="warning" size={16} />
-          <span>{pollError}</span>
-        </p>
+        <div className="incident-detail-error video-poll-error" role="alert">
+          <div className="incident-detail-error-message">
+            <Icon name="warning" size={16} />
+            <span>{pollError}</span>
+          </div>
+          {pollStopped && !isTerminal && onRetryPoll && (
+            <button
+              className="incident-detail-retry"
+              disabled={isRetryingPoll}
+              onClick={onRetryPoll}
+              type="button"
+            >
+              {isRetryingPoll ? 'Checking…' : 'Retry status check'}
+            </button>
+          )}
+        </div>
       )}
 
       {videoDetails?.summary && (
         <div className="video-contract-reminder">
           <strong>Persisted results</strong>
           <span>
-            Confirmed incidents: {videoDetails.summary.confirmed_incident_count} ·{' '}
+            {videoDetails.summary.confirmed_incident_count === 0
+              ? 'No confirmed incidents.'
+              : `Confirmed incidents: ${videoDetails.summary.confirmed_incident_count}.`}{' '}
             {videoDetails.summary.safety_score
               ? `Safety score ${videoDetails.summary.safety_score.score ?? 'withheld'} (${videoDetails.summary.safety_score.status})`
               : 'Safety score withheld (insufficient coverage)'}
-            {videoDetails.summary.risk_status ? ` · Risk: ${videoDetails.summary.risk_status}` : ''}
+            {videoDetails.summary.risk_status
+              ? ` · Risk: ${videoDetails.summary.risk_status}`
+              : ' · Risk: unavailable / insufficient data'}
+          </span>
+        </div>
+      )}
+
+      {isTerminal && job.status === 'COMPLETED' && (
+        <div className="video-contract-reminder" role="status">
+          <strong>Analysis metadata &amp; limitations</strong>
+          <span>
+            {videoDetails?.source_filename
+              ? `Video: ${videoDetails.source_filename}${videoDetails.site_name ? ` · Site: ${videoDetails.site_name}` : ''}${videoDetails.frame_width && videoDetails.frame_height ? ` · ${videoDetails.frame_width}×${videoDetails.frame_height}` : ''}${videoDetails.fps ? ` · ${videoDetails.fps} FPS` : ''}${videoDetails.duration_sec ? ` · ${videoDetails.duration_sec}s` : ''}`
+              : 'Video metadata unavailable.'}
+            {' · '}Coverage: {job.coverage_verified ? 'Verified' : 'Insufficient coverage (scores withheld)'}.
+            {' · '}Annotated playback &amp; frame evidence links are not served by the API.
+            {' · '}Behaviour analysis and PPE compliance percentages are not computed from this endpoint.
           </span>
         </div>
       )}
@@ -98,25 +137,55 @@ function JobStatusCard({ upload, job, videoDetails, pollError }) {
   )
 }
 
-function VideoAnalysisPage() {
-  const [backendReachable, setBackendReachable] = useState(null)
+function VideoAnalysisPage({
+  backendReachable = null,
+  healthChecking = false,
+  onRetryConnection,
+  userRole = 'SAFETY_OFFICER',
+}) {
+  const canUpload = userRole === 'ADMIN' || userRole === 'SAFETY_OFFICER'
   const [upload, setUpload] = useState(null)
   const [job, setJob] = useState(null)
   const [videoDetails, setVideoDetails] = useState(null)
   const [pollError, setPollError] = useState('')
+  const [pollStopped, setPollStopped] = useState(false)
+  const [isRetryingPoll, setIsRetryingPoll] = useState(false)
+  const [pollAttempt, setPollAttempt] = useState(0)
   const pollFailures = useRef(0)
+  const activeSessionRef = useRef(0)
 
-  useEffect(() => {
-    let cancelled = false
-    checkBackendHealth().then((ok) => {
-      if (!cancelled) {
-        setBackendReachable(ok)
-      }
-    })
-    return () => {
-      cancelled = true
+  function handleUploadStart() {
+    activeSessionRef.current += 1
+    pollFailures.current = 0
+    setUpload(null)
+    setJob(null)
+    setVideoDetails(null)
+    setPollError('')
+    setPollStopped(false)
+    setIsRetryingPoll(false)
+  }
+
+  function handleUploadAccepted(result) {
+    activeSessionRef.current += 1
+    pollFailures.current = 0
+    setUpload(result)
+    setJob(null)
+    setVideoDetails(null)
+    setPollError('')
+    setPollStopped(false)
+    setIsRetryingPoll(false)
+  }
+
+  function handleRetryPoll() {
+    if (!upload?.job_id || (job && TERMINAL_STATUSES.has(job.status)) || isRetryingPoll) {
+      return
     }
-  }, [])
+    pollFailures.current = 0
+    setPollError('')
+    setPollStopped(false)
+    setIsRetryingPoll(true)
+    setPollAttempt((attempt) => attempt + 1)
+  }
 
   useEffect(() => {
     if (!upload?.job_id || (job && TERMINAL_STATUSES.has(job.status))) {
@@ -124,25 +193,28 @@ function VideoAnalysisPage() {
     }
 
     const controller = new AbortController()
+    const sessionId = activeSessionRef.current
     let timer = null
     let failures = 0
 
     async function poll() {
       try {
         const status = await getJobStatus(upload.job_id)
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
           return
         }
         failures = 0
         pollFailures.current = 0
         setJob(status)
         setPollError('')
+        setPollStopped(false)
+        setIsRetryingPoll(false)
 
         if (TERMINAL_STATUSES.has(status.status)) {
           if (status.status === 'COMPLETED' && upload.video_id) {
             try {
               const details = await getVideoDetails(upload.video_id)
-              if (!controller.signal.aborted) {
+              if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
                 setVideoDetails(details)
               }
             } catch {
@@ -152,21 +224,26 @@ function VideoAnalysisPage() {
           return
         }
       } catch (error) {
-        if (controller.signal.aborted) {
+        if (controller.signal.aborted || activeSessionRef.current !== sessionId) {
           return
         }
+        setIsRetryingPoll(false)
         failures += 1
         pollFailures.current = failures
         if (error?.status === 404) {
           setPollError('Processing job was not found on the backend.')
+          setPollStopped(true)
           return
         }
         if (failures >= MAX_POLL_FAILURES) {
           setPollError('Lost contact with the backend while polling job status.')
+          setPollStopped(true)
           return
         }
       }
-      timer = setTimeout(poll, POLL_INTERVAL_MS)
+      if (!controller.signal.aborted && activeSessionRef.current === sessionId) {
+        timer = setTimeout(poll, POLL_INTERVAL_MS)
+      }
     }
 
     poll()
@@ -176,14 +253,14 @@ function VideoAnalysisPage() {
         clearTimeout(timer)
       }
     }
-  }, [upload, job?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [upload, job?.status, pollAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const connectionLabel =
-    backendReachable === null
+    healthChecking || backendReachable === null
       ? 'Checking backend…'
       : backendReachable
-        ? 'Backend connected'
-        : 'Backend not connected'
+        ? 'API connected'
+        : 'Backend unavailable'
 
   return (
     <div className="video-analysis-page">
@@ -200,25 +277,58 @@ function VideoAnalysisPage() {
       </div>
 
       {backendReachable === false && (
-        <div className="video-integration-notice" role="note">
+        <div className="video-integration-notice" role="alert">
           <span className="video-notice-icon"><Icon name="warning" size={19} /></span>
-          <div>
-            <strong>Backend unreachable</strong>
-            <p>
-              The API could not be reached at the configured base URL. Start the
-              backend and check VITE_API_BASE_URL.
-            </p>
+          <div className="video-integration-notice-body">
+            <div>
+              <strong>Backend unreachable</strong>
+              <p>
+                The backend API could not be reached. Ensure the ConstructSafe AI
+                server is running, then try reconnecting.
+              </p>
+            </div>
+            {onRetryConnection && (
+              <button
+                className="video-retry-button"
+                disabled={healthChecking}
+                onClick={onRetryConnection}
+                type="button"
+              >
+                {healthChecking ? 'Checking…' : 'Retry connection'}
+              </button>
+            )}
           </div>
         </div>
       )}
 
       <div className="video-analysis-grid">
-        <VideoUploadPanel onUploadAccepted={setUpload} />
+        {canUpload ? (
+          <VideoUploadPanel
+            onUploadAccepted={handleUploadAccepted}
+            onUploadStart={handleUploadStart}
+          />
+        ) : (
+          <section className="video-workflow-card" aria-label="Read-only video access">
+            <div className="readonly-notice" role="note">
+              <Icon name="shield" size={18} />
+              <div>
+                <strong>Read-only access</strong>
+                <span>
+                  Your account role ({userRole.replaceAll('_', ' ')}) can review processing
+                  status and results, but cannot upload new videos.
+                </span>
+              </div>
+            </div>
+          </section>
+        )}
 
         <div className="video-workflow-stack">
           <JobStatusCard
+            isRetryingPoll={isRetryingPoll}
             job={job}
+            onRetryPoll={handleRetryPoll}
             pollError={pollError}
+            pollStopped={pollStopped}
             upload={upload}
             videoDetails={videoDetails}
           />
@@ -244,10 +354,10 @@ function VideoAnalysisPage() {
               ))}
             </ol>
             <div className="video-contract-reminder">
-              <strong>Integration boundary</strong>
+              <strong>Processing note</strong>
               <span>
-                Upload and job polling calls live in
-                <code>videoAnalysisService.js</code> against the Member 3 API contract.
+                Uploaded footage is stored and queued on the backend. Results appear
+                here once the processing job reaches a completed state.
               </span>
             </div>
           </aside>

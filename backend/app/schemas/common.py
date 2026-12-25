@@ -13,9 +13,9 @@ def _serialize_utc_iso(value: datetime | None) -> str | None:
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)  # noqa: UP017 (Python 3.10 compatibility)
+        value = value.replace(tzinfo=timezone.utc)
     else:
-        value = value.astimezone(timezone.utc)  # noqa: UP017 (Python 3.10 compatibility)
+        value = value.astimezone(timezone.utc)
     return value.isoformat().replace("+00:00", "Z")
 
 

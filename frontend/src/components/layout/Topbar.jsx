@@ -1,4 +1,12 @@
-function Topbar({ pageTitle }) {
+const STATUS_LABELS = {
+  connected: 'API connected',
+  unavailable: 'Backend unavailable',
+  checking: 'Checking backend…',
+}
+
+function Topbar({ pageTitle, backendStatus = 'checking', currentUser = null, onLogout }) {
+  const label = STATUS_LABELS[backendStatus] ?? STATUS_LABELS.checking
+
   return (
     <header className="topbar">
       <div className="topbar-heading">
@@ -6,9 +14,29 @@ function Topbar({ pageTitle }) {
         <span className="topbar-divider" aria-hidden="true">/</span>
         <span className="topbar-page">{pageTitle}</span>
       </div>
-      <div className="environment-badge">
-        <span className="environment-dot" aria-hidden="true" />
-        Preview environment
+      <div className="topbar-actions">
+        <div className="environment-badge" role="status" aria-live="polite">
+          <span
+            className={`environment-dot${backendStatus === 'connected' ? ' is-connected' : backendStatus === 'unavailable' ? ' is-unavailable' : ''}`}
+            aria-hidden="true"
+          />
+          {label}
+        </div>
+        {currentUser && (
+          <div className="topbar-user">
+            <span className="topbar-user-name">{currentUser.full_name}</span>
+            <span className="role-badge">{currentUser.role.replaceAll('_', ' ')}</span>
+          </div>
+        )}
+        {onLogout && (
+          <button
+            className="logout-button"
+            onClick={onLogout}
+            type="button"
+          >
+            Sign out
+          </button>
+        )}
       </div>
     </header>
   )

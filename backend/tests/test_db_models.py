@@ -35,6 +35,8 @@ EXPECTED_TABLES = {
     "incidents",
     "safety_scores",
     "risk_assessments",
+    "users",
+    "reports",
 }
 
 

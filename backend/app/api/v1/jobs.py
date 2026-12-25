@@ -16,9 +16,10 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ...core.auth import require_roles, require_worker_token
 from ...core.errors import AppAPIError
 from ...db.base import utc_now
-from ...db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, Zone
+from ...db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore
 from ...db.session import get_db
 from ...schemas.common import ResultSummary, SafetyScoreSummary
 from ...schemas.jobs import JobDetailResponse, JobErrorDetail
@@ -26,6 +27,10 @@ from ...schemas.results import (
     JobResultsRequest,
     JobResultsResponse,
     JobStatusUpdateRequest,
+)
+from ...services.job_result_persistence import (
+    existing_event_keys,
+    persist_finalized_results,
 )
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -81,16 +86,7 @@ def _split_duplicate_incidents(db: Session, video_id: UUID, incidents):
     treated as opaque per the provisional contract.
     """
     keys = {item.event_key for item in incidents}
-    existing_keys: set[str] = set()
-    if keys:
-        existing_keys = set(
-            db.execute(
-                select(Incident.event_key).where(
-                    Incident.video_id == video_id,
-                    Incident.event_key.in_(keys),
-                )
-            ).scalars().all()
-        )
+    existing_keys = existing_event_keys(db, video_id, keys)
 
     new_items = []
     seen_keys: set[str] = set()
@@ -108,6 +104,7 @@ def _split_duplicate_incidents(db: Session, video_id: UUID, incidents):
     "/{job_id}",
     status_code=status.HTTP_200_OK,
     response_model=JobDetailResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
 )
 def get_job(
     job_id: UUID,
@@ -120,24 +117,11 @@ def get_job(
     return _job_detail_response(db, job)
 
 
-def _resolve_zone_pk(db: Session, zone_ref: str | None) -> UUID | None:
-    """Resolve a Member 2 zone string to `zones.id`.
-
-    Sentinel values like "ALL"/"UNASSIGNED" simply find no row and stay NULL;
-    no fake zone records are created.
-    """
-    if zone_ref is None:
-        return None
-    zone = db.execute(
-        select(Zone.id).where(Zone.zone_id == zone_ref)
-    ).scalar_one_or_none()
-    return zone
-
-
 @router.post(
     "/{job_id}/results",
     status_code=status.HTTP_200_OK,
     response_model=JobResultsResponse,
+    dependencies=[Depends(require_worker_token)],
 )
 def submit_job_results(
     job_id: UUID,
@@ -209,109 +193,21 @@ def submit_job_results(
             )
         raise _invalid_job_state(job, "result submission")
 
-    # Resolve zone strings once per distinct value.
-    zone_refs = {
-        item.zone_id for item in result.incidents if item.zone_id is not None
-    } | {risk.zone_id for risk in result.risk_assessments}
-    if score.assessment_scope == "zone" and score.scope_id is not None:
-        zone_refs.add(score.scope_id)
-    zone_pk_by_ref = {
-        ref: _resolve_zone_pk(db, ref) for ref in zone_refs
-    }
-
-    incidents_created = 0
-    new_incidents, incidents_skipped = _split_duplicate_incidents(
-        db, video_id, result.incidents
-    )
     try:
-        for item in new_incidents:
-            db.add(
-                Incident(
-                    source_incident_id=item.incident_id,
-                    video_id=video_id,
-                    job_id=job.id,
-                    zone_pk=zone_pk_by_ref.get(item.zone_id),
-                    zone_id=item.zone_id,
-                    event_key=item.event_key,
-                    event_type=item.event_type,
-                    track_id=(
-                        str(item.track_id) if item.track_id is not None else None
-                    ),
-                    start_timestamp_sec=item.start_timestamp_sec,
-                    confirmed_timestamp_sec=item.confirmed_timestamp_sec,
-                    duration_sec=item.duration_sec,
-                    severity=item.severity,
-                    confidence=item.confidence,
-                    evidence_frame_index=item.evidence_frame_index,
-                    explanation=item.explanation,
-                    factors=item.factors,
-                    # Engine eligibility gate: every ingested row comes from
-                    # finalize(), i.e. temporally confirmed incidents only.
-                    confirmation_status="CONFIRMED",
-                    status=item.status,
-                )
-            )
-            incidents_created += 1
-
-        score_zone_pk = (
-            zone_pk_by_ref.get(score.scope_id)
-            if score.assessment_scope == "zone"
-            else None
-        )
-        score_row = SafetyScore(
-            video_id=video_id,
-            zone_pk=score_zone_pk,
-            job_id=job.id,
-            assessment_scope=score.assessment_scope,
-            scope_id=score.scope_id,
-            score=score.score,
-            status=score.status,
+        persisted = persist_finalized_results(
+            db,
+            job=job,
+            incidents=result.incidents,
+            safety_score=result.safety_score,
+            risk_assessments=result.risk_assessments,
             coverage_verified=payload.coverage_verified,
-            incident_count=score.incident_count,
-            component_penalties=score.component_penalties,
-            score_version=score.score_version,
+            frames_processed=payload.frames_processed,
             window_start_sec=payload.window_start_sec,
             window_end_sec=payload.window_end_sec,
-            explanation=score.explanation,
+            model_name=payload.model_name,
+            model_version=payload.model_version,
+            pipeline_version=payload.pipeline_version,
         )
-        db.add(score_row)
-        db.flush()
-
-        risk_ids: list[UUID] = []
-        for risk in result.risk_assessments:
-            risk_row = RiskAssessment(
-                video_id=video_id,
-                zone_pk=zone_pk_by_ref.get(risk.zone_id),
-                job_id=job.id,
-                zone_ref=risk.zone_id,
-                risk_level=risk.risk_level,
-                risk_score=risk.risk_score,
-                incident_count=risk.incident_count,
-                severity_weighted_count=risk.severity_weighted_count,
-                contributors=risk.contributors,
-                method=risk.method,
-                coverage_verified=payload.coverage_verified,
-                window_start_sec=payload.window_start_sec,
-                window_end_sec=payload.window_end_sec,
-            )
-            db.add(risk_row)
-            db.flush()
-            risk_ids.append(risk_row.id)
-
-        now = utc_now()
-        job.status = "COMPLETED"
-        job.completed_at = now
-        job.coverage_verified = payload.coverage_verified
-        job.frames_processed = payload.frames_processed
-        if job.started_at is None:
-            job.started_at = now
-        if payload.model_name is not None:
-            job.model_name = payload.model_name
-        if payload.model_version is not None:
-            job.model_version = payload.model_version
-        if payload.pipeline_version is not None:
-            job.pipeline_version = payload.pipeline_version
-
         db.commit()
     except IntegrityError as exc:
         # UNIQUE (video_id, event_key) conflict from a concurrent writer that
@@ -340,10 +236,10 @@ def submit_job_results(
         job_id=job.id,
         video_id=job.video_id,
         status=job.status,
-        incidents_created=incidents_created,
-        incidents_skipped_duplicates=incidents_skipped,
-        safety_score_id=score_row.id,
-        risk_assessment_ids=risk_ids,
+        incidents_created=persisted.incidents_created,
+        incidents_skipped_duplicates=persisted.incidents_skipped_duplicates,
+        safety_score_id=persisted.safety_score_id,
+        risk_assessment_ids=persisted.risk_assessment_ids,
         replayed=False,
         completed_at=job.completed_at,
     )
@@ -353,6 +249,7 @@ def submit_job_results(
     "/{job_id}/status",
     status_code=status.HTTP_200_OK,
     response_model=JobDetailResponse,
+    dependencies=[Depends(require_worker_token)],
 )
 def update_job_status(
     job_id: UUID,

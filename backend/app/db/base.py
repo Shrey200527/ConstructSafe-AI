@@ -25,7 +25,7 @@ BigIntPK = BigInteger().with_variant(Integer(), "sqlite")
 
 def utc_now() -> datetime:
     """Return a timezone-aware UTC timestamp."""
-    return datetime.now(timezone.utc)  # noqa: UP017 (Python 3.10 compatibility)
+    return datetime.now(timezone.utc)
 
 
 class Base(DeclarativeBase):

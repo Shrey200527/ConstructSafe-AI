@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../layout/Icon.jsx'
 import {
   formatFileSize,
+  MAX_SITE_NAME_LENGTH,
   uploadRecordedVideo,
   VIDEO_FILE_POLICY,
   VIDEO_ANALYSIS_INTEGRATION,
@@ -19,29 +20,66 @@ function formatModifiedDate(timestamp) {
   }).format(new Date(timestamp))
 }
 
-function VideoUploadPanel({ onUploadAccepted }) {
+function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
   const inputRef = useRef(null)
+  const uploadSessionRef = useRef(0)
   const [selectedFile, setSelectedFile] = useState(null)
+  const [siteName, setSiteName] = useState('')
+  const [siteNameError, setSiteNameError] = useState('')
   const [validationError, setValidationError] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const [uploadState, setUploadState] = useState('idle') // idle | uploading | done | error
   const [uploadError, setUploadError] = useState('')
   const [uploadResult, setUploadResult] = useState(null)
 
+  useEffect(() => {
+    return () => {
+      uploadSessionRef.current += 1
+    }
+  }, [])
+
+  function resetUploadFeedback() {
+    uploadSessionRef.current += 1
+    setUploadState('idle')
+    setUploadError('')
+    setUploadResult(null)
+  }
+
   async function handleUpload() {
     if (!selectedFile || uploadState === 'uploading') {
       return
     }
 
+    const trimmedSiteName = siteName.trim()
+    if (trimmedSiteName.length > MAX_SITE_NAME_LENGTH) {
+      setSiteNameError(`Construction site name must not exceed ${MAX_SITE_NAME_LENGTH} characters.`)
+      return
+    }
+
+    const requestId = uploadSessionRef.current + 1
+    uploadSessionRef.current = requestId
+
+    setSiteNameError('')
     setUploadState('uploading')
     setUploadError('')
     setUploadResult(null)
+    onUploadStart?.()
     try {
-      const result = await uploadRecordedVideo(selectedFile)
+      const result = await uploadRecordedVideo(selectedFile, {
+        siteName: trimmedSiteName || undefined,
+      })
+      if (uploadSessionRef.current !== requestId) {
+        return
+      }
       setUploadResult(result)
       setUploadState('done')
+      setSiteName('')
+      setSiteNameError('')
       onUploadAccepted?.(result)
     } catch (error) {
+      if (uploadSessionRef.current !== requestId) {
+        return
+      }
       setUploadError(error.message ?? 'Upload failed.')
       setUploadState('error')
     }
@@ -52,6 +90,7 @@ function VideoUploadPanel({ onUploadAccepted }) {
       return
     }
 
+    resetUploadFeedback()
     const result = validateRecordedVideo(file)
     setValidationError(result.error ?? '')
     setSelectedFile(result.valid ? file : null)
@@ -79,6 +118,7 @@ function VideoUploadPanel({ onUploadAccepted }) {
 
     const files = Array.from(event.dataTransfer.files ?? [])
     if (files.length > 1) {
+      resetUploadFeedback()
       setSelectedFile(null)
       setValidationError('Select one recorded video at a time in this preview.')
       return
@@ -88,11 +128,11 @@ function VideoUploadPanel({ onUploadAccepted }) {
   }
 
   function clearSelection() {
+    resetUploadFeedback()
     setSelectedFile(null)
     setValidationError('')
-    setUploadState('idle')
-    setUploadError('')
-    setUploadResult(null)
+    setSiteName('')
+    setSiteNameError('')
     if (inputRef.current) {
       inputRef.current.value = ''
     }
@@ -132,9 +172,7 @@ function VideoUploadPanel({ onUploadAccepted }) {
           Browse files
         </label>
         <p className="video-file-guidance" id="video-file-guidance">
-          Video files only · {VIDEO_FILE_POLICY.maxFileSizeBytes
-            ? `Selection limit ${formatFileSize(VIDEO_FILE_POLICY.maxFileSizeBytes)}`
-            : 'No frontend size limit configured'}
+          Accepted formats: {VIDEO_FILE_POLICY.acceptedFormatsLabel} · Max {formatFileSize(VIDEO_FILE_POLICY.maxFileSizeBytes)}
         </p>
       </div>
 
@@ -151,7 +189,7 @@ function VideoUploadPanel({ onUploadAccepted }) {
           <div className="selected-video-copy">
             <span className="selected-video-label">Selected file</span>
             <strong title={selectedFile.name}>{selectedFile.name}</strong>
-            <span>{formatFileSize(selectedFile.size)} · {selectedFile.type}</span>
+            <span>{formatFileSize(selectedFile.size)} · {selectedFile.type || 'Type verified on upload'}</span>
           </div>
           <button
             aria-label={`Remove ${selectedFile.name} from selection`}
@@ -164,7 +202,7 @@ function VideoUploadPanel({ onUploadAccepted }) {
           <dl className="selected-video-metadata">
             <div>
               <dt>File type</dt>
-              <dd>{selectedFile.type}</dd>
+              <dd>{selectedFile.type || 'Not provided by browser'}</dd>
             </div>
             <div>
               <dt>File size</dt>
@@ -177,6 +215,38 @@ function VideoUploadPanel({ onUploadAccepted }) {
           </dl>
         </div>
       )}
+
+      <div className="video-site-field">
+        <label htmlFor="construction-site-name">
+          Construction Site Name <span className="video-site-optional">(optional)</span>
+        </label>
+        <input
+          aria-describedby={siteNameError ? 'construction-site-name-error' : 'construction-site-name-hint'}
+          aria-invalid={siteNameError ? true : undefined}
+          className="video-site-input"
+          disabled={uploadState === 'uploading'}
+          id="construction-site-name"
+          maxLength={MAX_SITE_NAME_LENGTH}
+          onChange={(event) => {
+            setSiteName(event.target.value)
+            if (siteNameError) {
+              setSiteNameError('')
+            }
+          }}
+          placeholder="e.g. Pune Construction Site"
+          type="text"
+          value={siteName}
+        />
+        <p className="video-site-hint" id="construction-site-name-hint">
+          Optional label stored with this video (max {MAX_SITE_NAME_LENGTH} characters).
+        </p>
+        {siteNameError && (
+          <p className="video-validation-error" id="construction-site-name-error" role="alert">
+            <Icon name="warning" size={16} />
+            <span>{siteNameError}</span>
+          </p>
+        )}
+      </div>
 
       <div className="video-upload-actions">
         <button

@@ -1,23 +1,44 @@
-function SeverityDistribution({ distribution, total }) {
+function SeverityDistribution({ distribution, total, mode = 'demo' }) {
+  const isLoading = mode === 'loading'
+  const isLive = mode === 'live'
+
   return (
-    <section className="panel severity-panel" aria-labelledby="severity-title">
+    <section
+      aria-busy={isLoading || undefined}
+      aria-labelledby="severity-title"
+      className="panel severity-panel"
+    >
       <div className="panel-heading">
         <div>
           <span className="section-kicker">INCIDENT PROFILE</span>
           <h2 id="severity-title">Severity distribution</h2>
-          <p className="panel-description">DEMO incident sample by severity</p>
+          <p className="panel-description">
+            {isLoading
+              ? 'Loading backend severity mix…'
+              : isLive
+                ? 'Backend severity mix for currently loaded incidents'
+                : 'DEMO incident sample by severity'}
+          </p>
         </div>
-        <span className="demo-chip">DEMO</span>
+        <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
+          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO'}
+        </span>
       </div>
 
       <div className="severity-total">
-        <strong>{String(total).padStart(2, '0')}</strong>
-        <span>sample incidents in range</span>
+        <strong>{isLoading ? '—' : String(total).padStart(2, '0')}</strong>
+        <span>
+          {isLoading
+            ? 'loading incidents from backend'
+            : isLive
+              ? 'currently loaded incidents'
+              : 'sample incidents in range'}
+        </span>
       </div>
 
       <ul className="severity-list">
         {distribution.map((item) => {
-          const percentage = total ? Math.round((item.count / total) * 100) : 0
+          const percentage = !isLoading && total ? Math.round((item.count / total) * 100) : 0
 
           return (
             <li className="severity-item" key={item.severity}>
@@ -26,13 +47,17 @@ function SeverityDistribution({ distribution, total }) {
                   <span className="severity-dot" aria-hidden="true" />
                   {item.severity}
                 </span>
-                <span className="severity-count">{item.count}</span>
+                <span className="severity-count">{isLoading ? '—' : item.count}</span>
               </div>
               <div
-                aria-label={`${item.severity} severity: ${item.count} of ${total} demo incidents`}
+                aria-label={isLoading
+                  ? `${item.severity} severity: loading`
+                  : isLive
+                    ? `${item.severity} severity: ${item.count} of ${total} currently loaded backend incidents`
+                    : `${item.severity} severity: ${item.count} of ${total} DEMO incidents in the selected range`}
                 aria-valuemax="100"
                 aria-valuemin="0"
-                aria-valuenow={percentage}
+                aria-valuenow={isLoading ? undefined : percentage}
                 className={`severity-track severity-track-${item.tone}`}
                 role="meter"
               >
@@ -43,7 +68,13 @@ function SeverityDistribution({ distribution, total }) {
         })}
       </ul>
 
-      <p className="severity-note">Illustrative classifications only · not AI-verified</p>
+      <p className="severity-note">
+        {isLoading
+          ? 'Waiting for GET /api/v1/incidents response…'
+          : isLive
+            ? 'Backend incident classifications · currently loaded records only'
+            : 'Illustrative classifications only · not AI-verified'}
+      </p>
     </section>
   )
 }
