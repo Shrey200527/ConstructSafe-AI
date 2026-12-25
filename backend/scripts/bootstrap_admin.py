@@ -17,11 +17,10 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from sqlalchemy import select  # noqa: E402
-
-from app.core.security import hash_password  # noqa: E402
-from app.db.models import User  # noqa: E402
-from app.db.session import get_session_factory  # noqa: E402
+from app.core.security import hash_password
+from app.db.models import User
+from app.db.session import get_session_factory
+from sqlalchemy import select
 
 
 def main() -> int:

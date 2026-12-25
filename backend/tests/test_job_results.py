@@ -26,7 +26,6 @@ from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-
 TEST_WORKER_TOKEN = "test-worker-secret-token"
 AUTH_HEADERS = {"X-Worker-Token": TEST_WORKER_TOKEN}
 

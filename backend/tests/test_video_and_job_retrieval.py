@@ -10,7 +10,14 @@ import pytest
 from app.core.config import Settings, get_settings
 from app.core.security import create_access_token
 from app.db.base import Base
-from app.db.models import Incident, ProcessingJob, RiskAssessment, SafetyScore, User, Video
+from app.db.models import (
+    Incident,
+    ProcessingJob,
+    RiskAssessment,
+    SafetyScore,
+    User,
+    Video,
+)
 from app.db.session import get_db
 from app.main import app
 from fastapi.testclient import TestClient
@@ -171,7 +178,7 @@ def test_video_with_multiple_jobs_returns_latest_and_breaks_ties_deterministical
     test_env,
 ) -> None:
     client, session_factory = test_env
-    base_time = datetime(2026, 12, 24, 8, 0, 0, tzinfo=timezone.utc)  # noqa: UP017
+    base_time = datetime(2026, 12, 24, 8, 0, 0, tzinfo=timezone.utc)
 
     with session_factory() as db:
         video = Video(
@@ -222,7 +229,7 @@ def test_video_with_multiple_jobs_returns_latest_and_breaks_ties_deterministical
 
 def test_completed_job_returns_persisted_summary_without_inventing_scores(test_env) -> None:
     client, session_factory = test_env
-    now = datetime(2026, 12, 24, 9, 0, 0, tzinfo=timezone.utc)  # noqa: UP017
+    now = datetime(2026, 12, 24, 9, 0, 0, tzinfo=timezone.utc)
 
     with session_factory() as db:
         video = Video(

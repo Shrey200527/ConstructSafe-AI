@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -50,7 +50,7 @@ def create_access_token(
 ) -> tuple[str, int]:
     """Create a short-lived signed JWT access token. Returns (token, expires_in_sec)."""
     secret = _get_jwt_secret(app_settings)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     delta = (
         expires_delta
         if expires_delta is not None

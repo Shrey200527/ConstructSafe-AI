@@ -95,7 +95,7 @@ def test_env(tmp_path: Path):
 
 def _seed_incidents(session_factory):
     """Seed two videos, two jobs, three confirmed incidents, and one unconfirmed record."""
-    base_time = datetime(2026, 12, 24, 10, 0, 0, tzinfo=timezone.utc)  # noqa: UP017
+    base_time = datetime(2026, 12, 24, 10, 0, 0, tzinfo=timezone.utc)
     inc_tie_low = UUID("00000000-0000-0000-0000-000000000010")
     inc_tie_high = UUID("00000000-0000-0000-0000-000000000020")
     inc_older = UUID("00000000-0000-0000-0000-000000000005")

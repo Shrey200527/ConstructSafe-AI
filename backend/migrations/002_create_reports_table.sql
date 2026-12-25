@@ -2,7 +2,7 @@
 -- Safe to run on SQLite and PostgreSQL.
 
 CREATE TABLE IF NOT EXISTS reports (
-    id VARCHAR(36) PRIMARY KEY,
+    id UUID PRIMARY KEY,
     report_type VARCHAR(40) NOT NULL CHECK (
         report_type IN (
             'SAFETY_SUMMARY',
@@ -21,9 +21,9 @@ CREATE TABLE IF NOT EXISTS reports (
     record_count INTEGER NOT NULL DEFAULT 0 CHECK (record_count >= 0),
     coverage_status VARCHAR(64) NOT NULL DEFAULT 'NO_DATA',
     error_message VARCHAR(500),
-    generated_by_user_id VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    completed_at TIMESTAMP
+    generated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP WITH TIME ZONE
 );
 
 CREATE INDEX IF NOT EXISTS ix_reports_report_type ON reports (report_type);

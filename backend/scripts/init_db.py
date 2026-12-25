@@ -4,8 +4,13 @@ Creates every table defined in ``backend.app.db.models`` via SQLAlchemy
 ``Base.metadata.create_all``. The operation is idempotent and
 non-destructive: existing tables and data are never dropped or altered.
 
-This is NOT a migration tool. There is no migration framework in the
-project yet; schema changes require a team-approved migration strategy.
+Migration strategy: versioned SQL files under ``backend/migrations/`` are
+the production schema path (idempotent ``CREATE TABLE IF NOT EXISTS``
+statements, safe to re-run, non-destructive). This script is a
+development/bootstrap convenience only — it uses ``create_all`` and does
+not track applied migrations. Do NOT use it against production databases;
+apply the SQL migration files there instead (see docs/backend-setup.md).
+
 For local development, run this once (or any time) before starting the
 backend against a fresh database:
 

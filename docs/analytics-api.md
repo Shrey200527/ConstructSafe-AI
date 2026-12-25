@@ -1,6 +1,6 @@
 # ConstructSafe AI — Safety Analytics API
 
-All `/api/v1/analytics/*` endpoints require `require_admin_auth` (`X-Admin-Token` or `Authorization: Bearer <ADMIN_API_TOKEN>`). They fail closed with `503 ADMIN_AUTH_NOT_CONFIGURED` if unset and `401 UNAUTHORIZED` if invalid. Never expose `ADMIN_API_TOKEN` or `WORKER_API_TOKEN` in Vite/browser code.
+All `/api/v1/analytics/*` endpoints require an authenticated user JWT with one of the roles `ADMIN`, `SAFETY_OFFICER`, or `VIEWER` (`require_roles`). Unauthenticated requests return `401 UNAUTHORIZED`; wrong-role requests return `403 FORBIDDEN`. Log in via `POST /api/v1/auth/login` first. Never expose `WORKER_API_TOKEN` or `JWT_SECRET_KEY` in Vite/browser code.
 
 ## Endpoints
 
@@ -27,5 +27,5 @@ All `/api/v1/analytics/*` endpoints require `require_admin_auth` (`X-Admin-Token
 - `ppe_compliance_available` is explicitly `false` until a verified total-worker denominator exists.
 
 ## Known Limitations
-- Replace interim `ADMIN_API_TOKEN` with user session / JWT RBAC before connecting browser requests directly.
+- Endpoints are JWT/RBAC-protected; there is no interim static admin token (`ADMIN_API_TOKEN` was removed — it had no consumer).
 - Time-bucketing runs in Python over UTC timestamps to keep SQLite and PostgreSQL behavior identical.

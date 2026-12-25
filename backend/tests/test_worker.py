@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from app.core.config import Settings
-from app.db.base import Base
+from app.db.base import Base, utc_now
 from app.db.models import (
     Detection,
     Incident,
@@ -18,7 +19,13 @@ from app.db.models import (
     Video,
     Zone,
 )
-from app.worker import claim_next_queued_job, process_claimed_job, run_once
+from app.worker import (
+    _load_active_ai_zones,
+    claim_next_queued_job,
+    process_claimed_job,
+    recover_stale_jobs,
+    run_once,
+)
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -287,3 +294,149 @@ def test_pipeline_failure_marks_job_failed_with_no_partial_rows(worker_env) -> N
         assert db.execute(select(Detection)).scalars().all() == []
         assert db.execute(select(Incident)).scalars().all() == []
         assert db.execute(select(SafetyScore)).scalars().all() == []
+
+
+def _mark_running_with_heartbeat_age(
+    session_factory, job_id, *, age: timedelta
+) -> None:
+    """Force a job into RUNNING with a controlled ``updated_at`` age."""
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        job.status = "RUNNING"
+        job.started_at = utc_now() - age
+        job.updated_at = utc_now() - age
+        db.commit()
+
+
+def test_stale_running_job_is_recovered_and_reprocessed(worker_env) -> None:
+    session_factory, settings, upload_dir = worker_env
+    _video_id, job_id = _seed_queued_video(session_factory, upload_dir)
+    _mark_running_with_heartbeat_age(
+        session_factory, job_id, age=timedelta(hours=2)
+    )
+
+    recovered = recover_stale_jobs(session_factory, timeout_sec=1800.0)
+    assert recovered == 1
+
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        assert job.status == "QUEUED"
+        assert job.stage == "QUEUED"
+        assert job.progress_pct == 0.0
+        assert job.frames_processed == 0
+        assert job.started_at is None
+
+    # The re-queued job can be claimed and processed normally.
+    def fake_runner(_video_path: Path, out_dir: Path, config: dict):
+        return _write_fake_detections(out_dir, config["video_id"])
+
+    assert run_once(
+        session_factory=session_factory,
+        app_settings=settings,
+        pipeline_runner=fake_runner,
+    ) is True
+    with session_factory() as db:
+        assert db.get(ProcessingJob, job_id).status == "COMPLETED"
+
+
+def test_recently_active_running_job_is_not_recovered(worker_env) -> None:
+    session_factory, _settings, upload_dir = worker_env
+    _video_id, job_id = _seed_queued_video(session_factory, upload_dir)
+    claim_next_queued_job(session_factory)  # RUNNING with fresh updated_at
+
+    assert recover_stale_jobs(session_factory, timeout_sec=1800.0) == 0
+    with session_factory() as db:
+        assert db.get(ProcessingJob, job_id).status == "RUNNING"
+
+
+def test_concurrent_recovery_attempts_recover_only_once(worker_env) -> None:
+    """A second recovery pass (e.g. another worker) finds nothing to do."""
+    session_factory, _settings, upload_dir = worker_env
+    _video_id, job_id = _seed_queued_video(session_factory, upload_dir)
+    _mark_running_with_heartbeat_age(
+        session_factory, job_id, age=timedelta(hours=2)
+    )
+
+    assert recover_stale_jobs(session_factory, timeout_sec=1800.0) == 1
+    # Job is now QUEUED — a racing recovery cannot touch it, and even if it
+    # were re-claimed its fresh heartbeat keeps it safe.
+    assert recover_stale_jobs(session_factory, timeout_sec=1800.0) == 0
+
+    claim_next_queued_job(session_factory)  # re-claimed -> RUNNING, fresh heartbeat
+    assert recover_stale_jobs(session_factory, timeout_sec=1800.0) == 0
+    with session_factory() as db:
+        assert db.get(ProcessingJob, job_id).status == "RUNNING"
+
+
+def test_recovery_after_worker_crash_leaves_no_duplicates(worker_env) -> None:
+    """Simulate a crash mid-run: stale RUNNING job recovered via run_once,
+    then reprocessed — incidents/scores must not duplicate."""
+    session_factory, settings, upload_dir = worker_env
+    video_id, job_id = _seed_queued_video(session_factory, upload_dir)
+    _mark_running_with_heartbeat_age(
+        session_factory, job_id, age=timedelta(hours=3)
+    )
+
+    def fake_runner(_video_path: Path, out_dir: Path, config: dict):
+        return _write_fake_detections(out_dir, config["video_id"])
+
+    # run_once recovers the stale job, claims it, and processes it.
+    assert run_once(
+        session_factory=session_factory,
+        app_settings=settings,
+        pipeline_runner=fake_runner,
+    ) is True
+
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        assert job.status == "COMPLETED"
+        assert len(db.execute(select(Incident).where(Incident.video_id == video_id)).scalars().all()) == 1
+        assert len(db.execute(select(Detection).where(Detection.video_id == video_id)).scalars().all()) == 3
+        assert len(db.execute(select(SafetyScore).where(SafetyScore.job_id == job_id)).scalars().all()) == 1
+
+
+def test_recover_does_not_touch_terminal_or_queued_jobs(worker_env) -> None:
+    session_factory, _settings, upload_dir = worker_env
+    _video_id, job_id = _seed_queued_video(session_factory, upload_dir)
+    # QUEUED job with artificially old timestamp must NOT be recovered.
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        job.updated_at = utc_now() - timedelta(days=1)
+        db.commit()
+
+    assert recover_stale_jobs(session_factory, timeout_sec=60.0) == 0
+    with session_factory() as db:
+        assert db.get(ProcessingJob, job_id).status == "QUEUED"
+
+
+def test_load_active_ai_zones_excludes_inactive(worker_env) -> None:
+    """The worker must only feed is_active zones to safety intelligence."""
+    session_factory, _settings, _upload_dir = worker_env
+    polygon = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]
+    with session_factory() as db:
+        db.add_all(
+            [
+                Zone(
+                    zone_id="ZONE_LIVE",
+                    name="Live Zone",
+                    zone_type="restricted",
+                    criticality="HIGH",
+                    polygon=polygon,
+                    is_active=True,
+                ),
+                Zone(
+                    zone_id="ZONE_OFF",
+                    name="Deactivated Zone",
+                    zone_type="restricted",
+                    criticality="LOW",
+                    polygon=polygon,
+                    is_active=False,
+                ),
+            ]
+        )
+        db.commit()
+
+    with session_factory() as db:
+        zones = _load_active_ai_zones(db)
+
+    assert [z.zone_id for z in zones] == ["ZONE_LIVE"]

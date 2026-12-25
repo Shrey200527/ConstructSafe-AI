@@ -6,7 +6,7 @@ import csv
 import io
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -97,12 +97,12 @@ def _date_bounds(
     date_to: date | None,
 ) -> tuple[datetime | None, datetime | None]:
     start_dt = (
-        datetime.combine(date_from, time.min, tzinfo=UTC)
+        datetime.combine(date_from, time.min, tzinfo=timezone.utc)
         if date_from is not None
         else None
     )
     end_dt = (
-        datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)
+        datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
         if date_to is not None
         else None
     )
@@ -140,13 +140,13 @@ def _csv_safe(value: Any) -> str:
 def _iso_utc(dt: datetime | None) -> str | None:
     if dt is None:
         return None
-    utc_dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
-    return utc_dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    utc_dt = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    return utc_dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def collect_report_data(db: Session, request: ReportGenerateRequest) -> GeneratedReportData:
     """Query actual persisted records for the requested report scope."""
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     start_dt, end_dt = _date_bounds(request.date_from, request.date_to)
     title = request.title or REPORT_TITLES[request.report_type]
 
@@ -310,7 +310,6 @@ def collect_report_data(db: Session, request: ReportGenerateRequest) -> Generate
 
     # --- Processing jobs ---
     job_filters = []
-    job_join = False
     if start_dt is not None:
         job_filters.append(ProcessingJob.created_at >= start_dt)
     if end_dt is not None:
@@ -318,7 +317,6 @@ def collect_report_data(db: Session, request: ReportGenerateRequest) -> Generate
     if request.video_id is not None:
         job_filters.append(ProcessingJob.video_id == request.video_id)
     if request.site_name is not None:
-        job_join = True
         job_filters.append(Video.site_name == request.site_name)
 
     job_stmt = (

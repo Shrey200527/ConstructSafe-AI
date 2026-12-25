@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -131,7 +131,7 @@ def _seed_sample(session_factory) -> None:
                 factors={},
                 confirmation_status="CONFIRMED",
                 status="OPEN",
-                created_at=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc),
             ),
             Incident(
                 source_incident_id="INC-2",
@@ -149,7 +149,7 @@ def _seed_sample(session_factory) -> None:
                 factors={},
                 confirmation_status="CONFIRMED",
                 status="OPEN",
-                created_at=datetime(2026, 12, 12, 12, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc),
             ),
             SafetyScore(
                 video_id=v1.id,
@@ -164,7 +164,7 @@ def _seed_sample(session_factory) -> None:
                 component_penalties={},
                 score_version="v1",
                 explanation="Verified.",
-                created_at=datetime(2026, 12, 10, 11, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 10, 11, 0, tzinfo=timezone.utc),
             ),
             SafetyScore(
                 video_id=v2.id,
@@ -178,7 +178,7 @@ def _seed_sample(session_factory) -> None:
                 component_penalties={},
                 score_version="v1",
                 explanation="Withheld.",
-                created_at=datetime(2026, 12, 12, 13, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc),
             ),
             RiskAssessment(
                 video_id=v1.id,
@@ -191,7 +191,7 @@ def _seed_sample(session_factory) -> None:
                 severity_weighted_count=3.0,
                 contributors=["recurrence"],
                 coverage_verified=True,
-                created_at=datetime(2026, 12, 10, 11, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 10, 11, 0, tzinfo=timezone.utc),
             ),
             RiskAssessment(
                 video_id=v2.id,
@@ -203,7 +203,7 @@ def _seed_sample(session_factory) -> None:
                 severity_weighted_count=None,
                 contributors=[],
                 coverage_verified=False,
-                created_at=datetime(2026, 12, 12, 13, 0, tzinfo=UTC),
+                created_at=datetime(2026, 12, 12, 13, 0, tzinfo=timezone.utc),
             ),
         ])
         db.commit()

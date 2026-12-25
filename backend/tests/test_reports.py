@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import sqlite3
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -109,7 +109,7 @@ def report_env(tmp_path: Path):
 
 
 def _seed_safety_data(session_factory):
-    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=UTC)
+    now = datetime(2026, 12, 20, 12, 0, 0, tzinfo=timezone.utc)
     with session_factory() as db:
         zone = Zone(
             zone_id="ZONE_CRANE_01",
