@@ -42,6 +42,8 @@ POST /api/v1/videos
 | `WORKER_API_TOKEN` | `""` | Required shared secret for `/status` and `/results` endpoints. |
 | `WORKER_POLL_INTERVAL_SEC` | `2.0` | Delay between queue polls when idle. |
 | `WORKER_OUTPUT_DIR` | `data/processed/jobs` | Per-job output directory for `detections.json`, `annotated.mp4`, and preview frames. |
+| `WORKER_STALE_JOB_TIMEOUT_SEC` | `1800.0` | A `RUNNING` job with no `updated_at` heartbeat for this long is re-queued (crash recovery). |
+| `WORKER_HEARTBEAT_INTERVAL_SEC` | `15.0` | Interval at which the worker refreshes `updated_at` during inference. |
 | `AI_MODEL_WEIGHTS` | `""` | Path to YOLO PPE checkpoint (`.pt`). Required for real inference. |
 | `AI_FRAME_STRIDE` | `1` | Frame sampling stride (`>= 1`). |
 | `AI_CONFIDENCE` | `0.25` | Detection confidence threshold `(0, 1]`. |
@@ -66,9 +68,11 @@ Stop the worker cleanly with `Ctrl+C` (`SIGINT`) or `SIGTERM`; it finishes the c
 
 - **Missing / invalid video path:** Job fails cleanly with `VIDEO_FILE_MISSING` or `INVALID_VIDEO_PATH`.
 - **Missing model weights:** Job fails cleanly with `MODEL_WEIGHTS_NOT_CONFIGURED`.
-- **AI pipeline / persistence error:** Transaction rolls back completely (zero partial rows); job marked `FAILED` with `PIPELINE_FAILED`.
+- **AI pipeline / persistence error:** Transaction rolls back completely (zero partial rows); job marked `FAILED` with `PIPELINE_FAILED` and a sanitized `error_message` (absolute filesystem paths are stripped; full details stay in worker logs).
+- **Stale RUNNING recovery:** Each poll cycle calls `recover_stale_jobs()`. A `RUNNING` job whose `updated_at` is older than `WORKER_STALE_JOB_TIMEOUT_SEC` is conditionally re-queued (`UPDATE ... WHERE status='RUNNING' AND updated_at < cutoff`), so concurrent workers cannot double-recover and freshly heartbeating jobs are never touched. While inference runs, a daemon thread refreshes `updated_at` every `WORKER_HEARTBEAT_INTERVAL_SEC`, so long videos are not falsely recovered. Re-queued jobs restart from `QUEUED`; because persistence is atomic per attempt, a crashed attempt left no partial rows, and `(video_id, event_key)` dedup prevents duplicate incidents.
 - **Insufficient coverage:** `real_detection_workflow.process_detection_export()` emits `coverage_verified=False`, preserving `SafetyScore.status = 'INSUFFICIENT_COVERAGE'` (`score = NULL`) and `RiskAssessment.risk_level = 'INSUFFICIENT_DATA'`.
 - **Duplicate protection:** Conditional `UPDATE ... WHERE status = 'QUEUED'` on claim + `(video_id, event_key)` deduplication on incident insert.
+- **Shared persistence:** Both the built-in worker and `POST /api/v1/jobs/{job_id}/results` persist results through `backend/app/services/job_result_persistence.py::persist_finalized_results` — one implementation, no drift.
 
 ## Known Limitations
 
@@ -76,4 +80,5 @@ Stop the worker cleanly with `Ctrl+C` (`SIGINT`) or `SIGTERM`; it finishes the c
 - SQLite ignores `SELECT ... FOR UPDATE SKIP LOCKED` (atomic conditional `UPDATE` prevents double-claiming in tests).
 - No automatic retry queue or dead-letter queue for failed jobs in V1.
 - Evidence preview JPGs written to `WORKER_OUTPUT_DIR/{job_id}/sample_frames/` are not yet served by a FastAPI endpoint.
-- No user-level auth for read/upload endpoints yet.
+- Read/upload endpoints require a user JWT (`POST /api/v1/auth/login`); worker endpoints require `X-Worker-Token`. `ADMIN_API_TOKEN` is reserved config with no current consumer — do not rely on it.
+- Stale-job recovery uses `updated_at` as the heartbeat; PostgreSQL `FOR UPDATE` locking semantics are implemented but verified only on SQLite in tests.

@@ -58,9 +58,6 @@ class Settings(BaseSettings):
     # Worker authentication (required for POST /jobs/{id}/status and /results)
     worker_api_token: str | None = None
 
-    # Interim server-side admin authentication (legacy fallback only; prefer JWT RBAC)
-    admin_api_token: str | None = None
-
     # JWT Access Token settings (browser/user authentication)
     jwt_secret_key: str | None = None
     jwt_algorithm: str = "HS256"
@@ -69,6 +66,11 @@ class Settings(BaseSettings):
     # Background worker and AI pipeline settings
     worker_poll_interval_sec: float = 2.0
     worker_output_dir: Path = Path("data/processed/jobs")
+    # A RUNNING job with no updated_at heartbeat for this long is considered
+    # stale (e.g. worker crash) and re-queued. Must exceed the longest
+    # single inference stage; the worker heartbeats during inference.
+    worker_stale_job_timeout_sec: float = 1800.0
+    worker_heartbeat_interval_sec: float = 15.0
     ai_model_weights: Path | None = None
     ai_frame_stride: int = 1
     ai_confidence: float = 0.25

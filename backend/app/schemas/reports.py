@@ -44,9 +44,12 @@ class ReportGenerateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_date_range(self) -> ReportGenerateRequest:
-        if self.date_from is not None and self.date_to is not None:
-            if self.date_to < self.date_from:
-                raise ValueError("date_to cannot precede date_from.")
+        if (
+            self.date_from is not None
+            and self.date_to is not None
+            and self.date_to < self.date_from
+        ):
+            raise ValueError("date_to cannot precede date_from.")
         return self
 
 

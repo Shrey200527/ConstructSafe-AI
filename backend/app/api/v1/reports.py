@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ...core.auth import require_roles
@@ -136,7 +137,7 @@ def generate_report(
         try:
             db.add(failed_report)
             db.commit()
-        except Exception:
+        except SQLAlchemyError:
             db.rollback()
         raise AppAPIError(
             status_code=500,

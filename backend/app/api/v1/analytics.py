@@ -11,7 +11,7 @@ All analytics use real persisted database records only:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
 
@@ -64,12 +64,12 @@ def _validate_date_bounds(
             details={"date_from": date_from.isoformat(), "date_to": date_to.isoformat()},
         )
     start_dt = (
-        datetime.combine(date_from, time.min, tzinfo=UTC)
+        datetime.combine(date_from, time.min, tzinfo=timezone.utc)
         if date_from is not None
         else None
     )
     end_dt = (
-        datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC)
+        datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc)
         if date_to is not None
         else None
     )
@@ -77,8 +77,8 @@ def _validate_date_bounds(
 
 
 def _bucket_key(timestamp: datetime, bucket: TimeBucket) -> str:
-    utc_dt = timestamp if timestamp.tzinfo is not None else timestamp.replace(tzinfo=UTC)
-    utc_dt = utc_dt.astimezone(UTC)
+    utc_dt = timestamp if timestamp.tzinfo is not None else timestamp.replace(tzinfo=timezone.utc)
+    utc_dt = utc_dt.astimezone(timezone.utc)
     if bucket == "day":
         return utc_dt.strftime("%Y-%m-%d")
     if bucket == "week":

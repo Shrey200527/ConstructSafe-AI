@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import signal
 import sys
 import threading
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -29,14 +31,12 @@ from .core.config import REPO_ROOT, Settings, get_settings
 from .db.base import utc_now
 from .db.models import (
     Detection,
-    Incident,
     ProcessingJob,
-    RiskAssessment,
-    SafetyScore,
     Video,
     Zone,
 )
 from .db.session import get_session_factory
+from .services.job_result_persistence import persist_finalized_results
 
 logger = logging.getLogger("constructsafe.worker")
 
@@ -157,6 +157,22 @@ def _update_job_stage(
         db.commit()
 
 
+_ABSOLUTE_PATH_PATTERN = re.compile(
+    r"(?:[A-Za-z]:\\[^\s'\"]+|\\\\[^\s'\"]+|/(?:[^\s/'\"]+/)+[^\s'\"]*)"
+)
+
+
+def _sanitize_error_message(exc: BaseException) -> str:
+    """Return a short error string safe for API exposure.
+
+    Keeps the exception type and message but strips absolute filesystem
+    paths (POSIX and Windows) that could leak server layout. Full details
+    remain in worker logs via ``logger.exception``.
+    """
+    raw = f"{type(exc).__name__}: {exc}".strip()
+    return _ABSOLUTE_PATH_PATTERN.sub("<path>", raw)[:500]
+
+
 def _mark_job_failed(
     session_factory: sessionmaker[Session],
     job_id: UUID,
@@ -164,7 +180,9 @@ def _mark_job_failed(
     error_code: str,
     error_message: str,
 ) -> None:
-    sanitized = (error_message or "Video processing failed.").strip()[:500]
+    sanitized = _ABSOLUTE_PATH_PATTERN.sub(
+        "<path>", (error_message or "Video processing failed.").strip()
+    )[:500]
     with session_factory() as db:
         job = db.get(ProcessingJob, job_id)
         if job is None or job.status in {"COMPLETED", "FAILED", "CANCELLED"}:
@@ -178,14 +196,6 @@ def _mark_job_failed(
         db.commit()
 
 
-def _resolve_zone_pk(db: Session, zone_ref: str | None) -> UUID | None:
-    if zone_ref is None:
-        return None
-    return db.execute(
-        select(Zone.id).where(Zone.zone_id == zone_ref)
-    ).scalar_one_or_none()
-
-
 def _persist_results_atomically(
     session_factory: sessionmaker[Session],
     *,
@@ -196,12 +206,9 @@ def _persist_results_atomically(
 ) -> None:
     """Persist detections, incidents, score, risks, video metadata & complete job."""
     assessment = workflow_output["assessment"]
-    score_data = assessment["safety_score"]
-    risk_rows = assessment["risk_assessments"]
-    incident_rows = assessment["incidents"]
     video_meta = export_payload.get("video_metadata") or {}
-    model_meta = export_payload.get("model") or {}
     frames = export_payload.get("frames") or []
+    model_meta = export_payload.get("model") or {}
 
     with session_factory() as db:
         job = db.get(ProcessingJob, job_id)
@@ -254,107 +261,129 @@ def _persist_results_atomically(
                     )
                 )
 
-        # Resolve zone foreign keys once per distinct zone_ref.
-        zone_refs = {
-            item["zone_id"] for item in incident_rows if item.get("zone_id") is not None
-        } | {risk["zone_id"] for risk in risk_rows}
-        if score_data.get("assessment_scope") == "zone" and score_data.get("scope_id"):
-            zone_refs.add(score_data["scope_id"])
-        zone_pk_by_ref = {ref: _resolve_zone_pk(db, ref) for ref in zone_refs}
-
-        # Deduplicate incidents against existing (video_id, event_key) rows.
-        existing_keys = set(
-            db.execute(
-                select(Incident.event_key).where(Incident.video_id == video_id)
-            ).scalars().all()
-        )
-        seen_keys: set[str] = set()
-        for item in incident_rows:
-            event_key = item["event_key"]
-            if event_key in existing_keys or event_key in seen_keys:
-                continue
-            seen_keys.add(event_key)
-            db.add(
-                Incident(
-                    source_incident_id=item["incident_id"],
-                    video_id=video_id,
-                    job_id=job_id,
-                    zone_pk=zone_pk_by_ref.get(item.get("zone_id")),
-                    zone_id=item.get("zone_id"),
-                    event_key=event_key,
-                    event_type=item["event_type"],
-                    track_id=(
-                        str(item["track_id"])
-                        if item.get("track_id") is not None
-                        else None
-                    ),
-                    start_timestamp_sec=float(item["start_timestamp_sec"]),
-                    confirmed_timestamp_sec=float(item["confirmed_timestamp_sec"]),
-                    duration_sec=float(item["duration_sec"]),
-                    severity=item["severity"],
-                    confidence=float(item["confidence"]),
-                    evidence_frame_index=item.get("evidence_frame_index"),
-                    explanation=item["explanation"],
-                    factors=item.get("factors") or {},
-                    confirmation_status="CONFIRMED",
-                    status=item.get("status", "OPEN"),
-                )
-            )
-
+        # Shared persistence: incidents (event_key dedup), safety score,
+        # risk assessments and job completion — same service the
+        # POST /jobs/{id}/results endpoint uses.
         # Coverage is intentionally unverified in V1 real_detection_workflow.
-        coverage_verified = False
-        score_zone_pk = (
-            zone_pk_by_ref.get(score_data.get("scope_id"))
-            if score_data.get("assessment_scope") == "zone"
-            else None
+        persist_finalized_results(
+            db,
+            job=job,
+            incidents=assessment["incidents"],
+            safety_score=assessment["safety_score"],
+            risk_assessments=assessment["risk_assessments"],
+            coverage_verified=False,
+            frames_processed=len(frames),
+            model_name=model_meta.get("name"),
+            model_version=model_meta.get("version"),
+            pipeline_version=PIPELINE_VERSION,
+            stage="COMPLETED",
+            progress_pct=100.0,
         )
-        db.add(
-            SafetyScore(
-                video_id=video_id,
-                zone_pk=score_zone_pk,
-                job_id=job_id,
-                assessment_scope=score_data["assessment_scope"],
-                scope_id=score_data.get("scope_id"),
-                score=score_data.get("score"),
-                status=score_data["status"],
-                coverage_verified=coverage_verified,
-                incident_count=int(score_data["incident_count"]),
-                component_penalties=score_data.get("component_penalties") or {},
-                score_version=score_data["score_version"],
-                explanation=score_data["explanation"],
-            )
-        )
-
-        for risk in risk_rows:
-            db.add(
-                RiskAssessment(
-                    video_id=video_id,
-                    zone_pk=zone_pk_by_ref.get(risk["zone_id"]),
-                    job_id=job_id,
-                    zone_ref=risk["zone_id"],
-                    risk_level=risk["risk_level"],
-                    risk_score=risk.get("risk_score"),
-                    incident_count=int(risk["incident_count"]),
-                    severity_weighted_count=risk.get("severity_weighted_count"),
-                    contributors=risk.get("contributors") or [],
-                    method=risk.get("method", "RULE_BASED_RECURRENT_RISK"),
-                    coverage_verified=coverage_verified,
-                )
-            )
-
-        now = utc_now()
-        job.status = "COMPLETED"
-        job.stage = "COMPLETED"
-        job.progress_pct = 100.0
-        job.frames_processed = len(frames)
-        job.coverage_verified = coverage_verified
-        job.model_name = model_meta.get("name")
-        job.model_version = model_meta.get("version")
-        job.pipeline_version = PIPELINE_VERSION
-        job.completed_at = now
-        job.updated_at = now
 
         db.commit()
+
+
+def recover_stale_jobs(
+    session_factory: sessionmaker[Session],
+    *,
+    timeout_sec: float,
+    now: datetime | None = None,
+) -> int:
+    """Re-queue RUNNING jobs whose ``updated_at`` heartbeat is stale.
+
+    A job is stale when it has been RUNNING with no ``updated_at`` refresh
+    for longer than ``timeout_sec`` — the signature of a crashed worker,
+    since a live worker heartbeats during inference. Recovery is a
+    conditional ``UPDATE ... WHERE status='RUNNING' AND updated_at < cutoff``
+    per job, so concurrent workers cannot double-recover the same job and a
+    job re-claimed in the meantime is left untouched.
+
+    Re-queued jobs restart from QUEUED; persistence is atomic per attempt,
+    so a crashed attempt left no partial incidents/scores/detections.
+    Returns the number of jobs recovered.
+    """
+    reference = now or utc_now()
+    cutoff = reference - timedelta(seconds=max(0.0, timeout_sec))
+    recovered = 0
+    with session_factory() as db:
+        stale_ids = db.execute(
+            select(ProcessingJob.id).where(
+                ProcessingJob.status == "RUNNING",
+                ProcessingJob.updated_at < cutoff,
+            )
+        ).scalars().all()
+        for job_id in stale_ids:
+            result = db.execute(
+                update(ProcessingJob)
+                .where(
+                    ProcessingJob.id == job_id,
+                    ProcessingJob.status == "RUNNING",
+                    ProcessingJob.updated_at < cutoff,
+                )
+                .values(
+                    status="QUEUED",
+                    stage="QUEUED",
+                    progress_pct=0.0,
+                    frames_processed=0,
+                    started_at=None,
+                    updated_at=utc_now(),
+                )
+            )
+            if result.rowcount == 1:
+                recovered += 1
+                logger.warning(
+                    "Recovered stale RUNNING job %s: no heartbeat for over %.0fs; "
+                    "re-queued for reprocessing.",
+                    job_id,
+                    timeout_sec,
+                )
+        db.commit()
+    return recovered
+
+
+def _touch_job_heartbeat(
+    session_factory: sessionmaker[Session], job_id: UUID
+) -> None:
+    """Refresh ``updated_at`` for a still-RUNNING job (best-effort)."""
+    try:
+        with session_factory() as db:
+            db.execute(
+                update(ProcessingJob)
+                .where(
+                    ProcessingJob.id == job_id,
+                    ProcessingJob.status == "RUNNING",
+                )
+                .values(updated_at=utc_now())
+            )
+            db.commit()
+    except Exception:  # heartbeat must never kill inference
+        logger.debug("Job %s heartbeat update failed", job_id, exc_info=True)
+
+
+def _run_with_heartbeat(
+    runner: PipelineRunner,
+    video_path: Path,
+    output_dir: Path,
+    config: dict[str, Any],
+    *,
+    session_factory: sessionmaker[Session],
+    job_id: UUID,
+    interval_sec: float,
+) -> dict[str, Path]:
+    """Run the pipeline while a daemon thread keeps the job heartbeat fresh."""
+    stop = threading.Event()
+
+    def _beat() -> None:
+        while not stop.wait(max(1.0, interval_sec)):
+            _touch_job_heartbeat(session_factory, job_id)
+
+    thread = threading.Thread(target=_beat, name=f"job-heartbeat-{job_id}", daemon=True)
+    thread.start()
+    try:
+        return runner(video_path, output_dir, config)
+    finally:
+        stop.set()
+        thread.join(timeout=5.0)
 
 
 def process_claimed_job(
@@ -427,7 +456,15 @@ def process_claimed_job(
             "image_size": app_settings.ai_image_size,
             "device": app_settings.ai_device or None,
         }
-        outputs = runner(video_path, output_dir, pipeline_config)
+        outputs = _run_with_heartbeat(
+            runner,
+            video_path,
+            output_dir,
+            pipeline_config,
+            session_factory=session_factory,
+            job_id=job_id,
+            interval_sec=app_settings.worker_heartbeat_interval_sec,
+        )
         detections_path = Path(outputs["detections.json"])
         export_payload = json.loads(detections_path.read_text(encoding="utf-8"))
 
@@ -484,13 +521,13 @@ def process_claimed_job(
             workflow_output=workflow_output,
         )
         return True
-    except Exception as exc:  # noqa: BLE001 — isolate per-job failure cleanly
+    except Exception as exc:
         logger.exception("Processing job %s failed", job_id)
         _mark_job_failed(
             session_factory,
             job_id,
             error_code="PIPELINE_FAILED",
-            error_message=f"{type(exc).__name__}: {exc}",
+            error_message=_sanitize_error_message(exc),
         )
         return False
 
@@ -504,6 +541,9 @@ def run_once(
     """Claim and process at most one queued job. Returns True if a job was claimed."""
     settings = app_settings or get_settings()
     factory = session_factory or get_session_factory()
+    recover_stale_jobs(
+        factory, timeout_sec=settings.worker_stale_job_timeout_sec
+    )
     job_id = claim_next_queued_job(factory)
     if job_id is None:
         return False
