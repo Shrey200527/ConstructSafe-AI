@@ -117,6 +117,7 @@ def get_job(
     return _job_detail_response(db, job)
 
 
+
 @router.post(
     "/{job_id}/results",
     status_code=status.HTTP_200_OK,
@@ -415,6 +416,7 @@ def _job_detail_response(db: Session, job: ProcessingJob) -> JobDetailResponse:
         coverage_verified=job.coverage_verified,
         error=error_detail,
         result_summary=result_summary,
+        analysis_metadata=job.analysis_metadata,
         created_at=job.created_at,
         started_at=job.started_at,
         completed_at=job.completed_at,

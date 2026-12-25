@@ -209,6 +209,22 @@ def _persist_results_atomically(
     video_meta = export_payload.get("video_metadata") or {}
     frames = export_payload.get("frames") or []
     model_meta = export_payload.get("model") or {}
+        # Persist compact workflow diagnostics, not frame-level reports.
+    analysis_metadata = {
+        "tracking_available": workflow_output.get("tracking_available"),
+        "behavior_analysis_status": workflow_output.get(
+            "behavior_analysis_status"
+        ),
+        "ppe_observation_summary": workflow_output.get(
+            "ppe_observation_summary"
+        ),
+        "limitations": workflow_output.get("limitations", []),
+        "frame_count": workflow_output.get("frame_count"),
+        "frame_width": workflow_output.get("frame_width"),
+        "frame_height": workflow_output.get("frame_height"),
+        "schema_version": workflow_output.get("schema_version"),
+        "bbox_format": workflow_output.get("bbox_format"),
+    }
 
     with session_factory() as db:
         job = db.get(ProcessingJob, job_id)
@@ -217,6 +233,7 @@ def _persist_results_atomically(
             raise RuntimeError("Job or video record disappeared before persistence.")
         if job.status != "RUNNING":
             return
+        job.analysis_metadata = analysis_metadata
 
         # Update video metadata discovered by the CV pipeline.
         if video_meta.get("duration_sec") is not None:
@@ -452,6 +469,7 @@ def process_claimed_job(
             error_message=f"Configured AI model weights file was not found: {weights_path}",
         )
         return False
+
     # Each processing attempt gets a fresh directory. This prevents stale
     # outputs from a previous failed attempt from blocking a retry.
     attempt_id = uuid4().hex

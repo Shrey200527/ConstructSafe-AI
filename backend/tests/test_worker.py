@@ -207,6 +207,12 @@ def test_run_once_processes_video_persists_results_and_preserves_insufficient_co
         assert job.coverage_verified is False
         assert job.completed_at is not None
         assert job.model_name == "best"
+        assert job.analysis_metadata is not None
+        assert isinstance(job.analysis_metadata, dict)
+        assert job.analysis_metadata["tracking_available"] is True
+        assert job.analysis_metadata["behavior_analysis_status"] == "NOT_AVAILABLE"
+        assert isinstance(job.analysis_metadata["ppe_observation_summary"], dict)
+        assert isinstance(job.analysis_metadata["limitations"], list)
         assert video.frame_width == 1280
         assert video.frame_height == 720
         assert video.fps == 10.0

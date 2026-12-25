@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     Uuid,
@@ -95,6 +96,8 @@ class ProcessingJob(Base):
     model_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     model_version: Mapped[str | None] = mapped_column(String(150), nullable=True)
     pipeline_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+        # Compact video-level diagnostics from the safety intelligence workflow.
+    analysis_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

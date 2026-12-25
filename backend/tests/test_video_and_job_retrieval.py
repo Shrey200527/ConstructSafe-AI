@@ -144,6 +144,7 @@ def test_upload_links_resolve_via_get_video_and_get_job(test_env) -> None:
     assert job_body["coverage_verified"] is False
     assert job_body["error"] is None
     assert job_body["result_summary"] is None
+    assert job_body["analysis_metadata"] is None
     assert job_body["started_at"] is None
     assert job_body["completed_at"] is None
     assert job_body["created_at"].endswith("Z")

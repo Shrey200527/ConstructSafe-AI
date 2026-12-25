@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from .common import ResultSummary, UTCDatetime
 
+from typing import Any
 
 class JobErrorDetail(BaseModel):
     """[PROVISIONAL] Safe error information stored on a failed ProcessingJob."""
@@ -34,3 +35,4 @@ class JobDetailResponse(BaseModel):
     started_at: UTCDatetime | None = None
     completed_at: UTCDatetime | None = None
     updated_at: UTCDatetime
+    analysis_metadata: dict[str, Any] | None = None
