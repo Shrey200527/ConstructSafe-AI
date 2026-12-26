@@ -23,13 +23,13 @@ function SystemStatusSection({ backendStatus = 'checking' }) {
     },
     {
       name: 'Zone Configuration API',
-      status: 'Not yet implemented',
-      note: 'Awaiting backend CRUD endpoints and schemas.',
+      status: 'Available (/api/v1/zones)',
+      note: 'CRUD and server-side normalized polygon validation connected.',
     },
     {
       name: 'Safety Analytics & Reports APIs',
-      status: 'Not yet implemented',
-      note: 'Awaiting server-side aggregation and report export endpoints.',
+      status: 'Available (/api/v1/analytics, /api/v1/reports)',
+      note: 'Live DB-backed aggregations plus PDF and CSV report generation/downloads.',
     },
   ]
 

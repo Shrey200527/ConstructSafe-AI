@@ -11,6 +11,7 @@ import {
   getDemoDashboardData,
 } from '../services/dashboardData.js'
 import {
+  getAnalyticsSummary,
   getIncident,
   listIncidents,
   mapApiIncidentToDisplay,
@@ -30,6 +31,7 @@ function buildSeverityDistribution(incidents) {
 function DashboardPage({ onNavigate }) {
   const [rangeDays, setRangeDays] = useState(30)
   const [live, setLive] = useState({ mode: 'loading', items: [], total: 0, error: '' })
+  const [analyticsSummary, setAnalyticsSummary] = useState(null)
   const [reloadTick, setReloadTick] = useState(0)
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [incidentDetail, setIncidentDetail] = useState(null)
@@ -63,6 +65,19 @@ function DashboardPage({ onNavigate }) {
           })
         }
       })
+
+    getAnalyticsSummary()
+      .then((summary) => {
+        if (!cancelled && summary && typeof summary === 'object') {
+          setAnalyticsSummary(summary)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAnalyticsSummary(null)
+        }
+      })
+
     return () => {
       cancelled = true
       detailRequestIdRef.current += 1
@@ -124,43 +139,76 @@ function DashboardPage({ onNavigate }) {
     return fetchIncidentDetail(selectedIncident)
   }
 
-  const metrics = useMemo(
-    () => demoData.metrics.map((metric) => {
-      if (metric.label === 'Incidents in range' && isLoading) {
-        return {
-          ...metric,
-          label: 'Confirmed incidents',
-          value: '—',
-          context: 'Loading from backend…',
-        }
-      }
+  const metrics = useMemo(() => {
+    const scoreVal =
+      analyticsSummary?.average_verified_safety_score !== null
+      && analyticsSummary?.average_verified_safety_score !== undefined
+      && Number.isFinite(Number(analyticsSummary.average_verified_safety_score))
+        ? Number(analyticsSummary.average_verified_safety_score).toFixed(1)
+        : '—'
+    const scoreContext = analyticsSummary
+      ? analyticsSummary.coverage_status === 'CALCULATED'
+        ? 'LIVE · Verified coverage'
+        : `LIVE · ${analyticsSummary.coverage_status}`
+      : 'Not supplied by dashboard feed'
 
-      if (metric.label === 'Incidents in range' && isError) {
-        return {
-          ...metric,
-          label: 'Confirmed incidents',
-          value: '—',
-          context: 'Backend unavailable',
-        }
-      }
-
-      if (metric.label === 'Incidents in range' && isLive) {
-        return {
-          ...metric,
-          label: 'Confirmed incidents',
-          value: String(live.total).padStart(2, '0'),
-          context: 'LIVE · Backend total · all dates',
-        }
-      }
-
-      return {
-        ...metric,
-        value: '—',
-        context: 'Not supplied by dashboard feed',
-      }
-    }),
-    [demoData.metrics, isError, isLive, isLoading, live.total],
-  )
+    return [
+      {
+        label: 'Confirmed incidents',
+        value: isLive
+          ? String(live.total).padStart(2, '0')
+          : '—',
+        context: isLoading
+          ? 'Loading from backend…'
+          : isError
+            ? 'Backend unavailable'
+            : 'LIVE · Backend total · all dates',
+        icon: 'incidents',
+        tone: 'orange',
+      },
+      {
+        label: 'Avg verified safety score',
+        value: isLive && analyticsSummary ? scoreVal : '—',
+        context: isLoading
+          ? 'Loading from backend…'
+          : isError
+            ? 'Backend unavailable'
+            : scoreContext,
+        icon: 'shield',
+        tone: 'green',
+      },
+      {
+        label: 'High-risk zones',
+        value: isLive && Number.isFinite(analyticsSummary?.high_risk_zone_count)
+          ? String(analyticsSummary.high_risk_zone_count)
+          : '—',
+        context: isLoading
+          ? 'Loading from backend…'
+          : isError
+            ? 'Backend unavailable'
+            : analyticsSummary
+              ? 'LIVE · Verified zones only'
+              : 'Not supplied by dashboard feed',
+        icon: 'warning',
+        tone: 'slate',
+      },
+      {
+        label: 'Safety assessments',
+        value: isLive && Number.isFinite(analyticsSummary?.assessment_count)
+          ? String(analyticsSummary.assessment_count)
+          : '—',
+        context: isLoading
+          ? 'Loading from backend…'
+          : isError
+            ? 'Backend unavailable'
+            : analyticsSummary
+              ? 'LIVE · Scores & risk rows'
+              : 'Not supplied by dashboard feed',
+        icon: 'analytics',
+        tone: 'blue',
+      },
+    ]
+  }, [analyticsSummary, isError, isLive, isLoading, live.total])
 
   return (
     <div className="dashboard-page">
