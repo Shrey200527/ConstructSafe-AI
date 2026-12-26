@@ -71,6 +71,22 @@ def test_demo_mode_allows_safety_officer_ops_without_jwt_and_blocks_admin_and_wo
     engine, session_factory, client = _make_client(tmp_path, demo_mode=True)
     try:
         with client:
+            # GET /api/v1/auth/me returns synthetic DemoPrincipal without 500 or fake DB rows
+            demo_me = client.get("/api/v1/auth/me")
+            assert demo_me.status_code == 200, demo_me.text
+            demo_body = demo_me.json()
+            assert demo_body == {
+                "id": None,
+                "full_name": "Demo Safety Officer",
+                "email": "demo@constructsafe.local",
+                "role": "SAFETY_OFFICER",
+                "is_active": True,
+                "is_demo": True,
+                "last_login_at": None,
+                "created_at": None,
+                "updated_at": None,
+            }
+
             # Video upload + job retrieval work without browser JWT
             up = client.post(
                 "/api/v1/videos",
@@ -153,6 +169,19 @@ def test_demo_mode_allows_safety_officer_ops_without_jwt_and_blocks_admin_and_wo
                 json={"email": "admin@constructsafe.test", "password": "StrongPass123!"},
             )
             assert login.status_code == 200
+            token = login.json()["access_token"]
+            real_me = client.get(
+                "/api/v1/auth/me",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert real_me.status_code == 200, real_me.text
+            real_body = real_me.json()
+            assert real_body["id"] is not None
+            assert real_body["role"] == "ADMIN"
+            assert real_body["created_at"] is not None
+            assert real_body["updated_at"] is not None
+            assert real_body["last_login_at"] is not None
+            assert "is_demo" not in real_body
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
@@ -162,6 +191,7 @@ def test_demo_mode_disabled_rejects_unauthenticated_requests(tmp_path: Path) -> 
     engine, _sf, client = _make_client(tmp_path, demo_mode=False)
     try:
         with client:
+            assert client.get("/api/v1/auth/me").status_code == 401
             assert client.get("/api/v1/incidents").status_code == 401
             assert client.get("/api/v1/zones").status_code == 401
             assert client.get("/api/v1/analytics/summary").status_code == 401

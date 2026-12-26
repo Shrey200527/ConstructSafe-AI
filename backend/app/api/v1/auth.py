@@ -8,14 +8,19 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ...core.auth import get_current_user
+from ...core.auth import DemoPrincipal, get_current_user
 from ...core.config import Settings, get_settings
 from ...core.errors import AppAPIError
 from ...core.security import create_access_token, verify_password
 from ...db.base import utc_now
 from ...db.models import User
 from ...db.session import get_db
-from ...schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from ...schemas.auth import (
+    DemoUserResponse,
+    LoginRequest,
+    LoginResponse,
+    LogoutResponse,
+)
 from ...schemas.users import UserResponse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -87,10 +92,17 @@ def logout() -> LogoutResponse:
 @router.get(
     "/me",
     status_code=status.HTTP_200_OK,
-    response_model=UserResponse,
+    response_model=UserResponse | DemoUserResponse,
 )
 def get_me(
-    current_user: Annotated[User, Depends(get_current_user)],
-) -> UserResponse:
-    """Return the currently authenticated active user's profile."""
+    current_user: Annotated[User | DemoPrincipal, Depends(get_current_user)],
+) -> UserResponse | DemoUserResponse:
+    """Return the currently authenticated active user's profile (or synthetic demo identity)."""
+    if isinstance(current_user, DemoPrincipal):
+        return DemoUserResponse(
+            full_name=current_user.full_name,
+            email=current_user.email,
+            role=current_user.role,
+            is_active=current_user.is_active,
+        )
     return _to_user_response(current_user)
