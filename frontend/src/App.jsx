@@ -19,8 +19,19 @@ import {
   setUnauthorizedHandler,
 } from './services/videoAnalysisService.js'
 
-function App() {
-  const [currentUser, setCurrentUser] = useState(null)
+const ENV_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
+
+const DEMO_USER = Object.freeze({
+  id: null,
+  full_name: 'Demo Safety Officer',
+  email: 'demo@constructsafe.local',
+  role: 'SAFETY_OFFICER',
+  is_active: true,
+  isDemo: true,
+})
+
+function App({ demoMode = ENV_DEMO_MODE }) {
+  const [currentUser, setCurrentUser] = useState(() => (demoMode ? DEMO_USER : null))
   const [sessionMessage, setSessionMessage] = useState('')
   const [activePage, setActivePage] = useState('Overview')
   const [isZoneFormDirty, setIsZoneFormDirty] = useState(false)
@@ -65,6 +76,10 @@ function App() {
   }, [activePage, isZoneFormDirty])
 
   useEffect(() => {
+    if (demoMode) {
+      setUnauthorizedHandler(null)
+      return undefined
+    }
     setUnauthorizedHandler(() => {
       clearAccessToken()
       setIsZoneFormDirty(false)
@@ -74,7 +89,7 @@ function App() {
     return () => {
       setUnauthorizedHandler(null)
     }
-  }, [])
+  }, [demoMode])
   const [healthChecking, setHealthChecking] = useState(false)
   const healthRequestIdRef = useRef(0)
   const healthInFlightRef = useRef(false)
@@ -156,7 +171,8 @@ function App() {
         <Topbar
           backendStatus={backendStatus}
           currentUser={currentUser}
-          onLogout={handleLogout}
+          demoMode={demoMode}
+          onLogout={demoMode ? undefined : handleLogout}
           pageTitle={activePage}
         />
         <main className="page-content" id="main-content" tabIndex={-1}>

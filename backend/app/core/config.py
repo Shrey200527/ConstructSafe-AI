@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # Worker authentication (required for POST /jobs/{id}/status and /results)
     worker_api_token: str | None = None
 
+    # Temporary demo bypass (disabled by default; strictly forbidden in production)
+    demo_mode: bool = False
+
     # JWT Access Token settings (browser/user authentication)
     jwt_secret_key: str | None = None
     jwt_algorithm: str = "HS256"
@@ -76,6 +79,12 @@ class Settings(BaseSettings):
     ai_confidence: float = 0.25
     ai_image_size: int = 640
     ai_device: str | None = None
+
+    @model_validator(mode="after")
+    def _reject_demo_mode_in_production(self) -> Settings:
+        if self.demo_mode and self.app_env == "production":
+            raise ValueError("DEMO_MODE cannot be enabled when APP_ENV is 'production'.")
+        return self
 
     def resolve_path(self, path: Path) -> Path:
         """Resolve a configured relative path against the repository root."""

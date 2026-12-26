@@ -1,17 +1,39 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import DashboardPage from '../pages/DashboardPage.jsx'
 
 describe('DashboardPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('shows honest backend-unavailable error and retries on API failure without fake incidents', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch')
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({
+    let incidentsAttempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const target = String(url)
+      if (target.includes('/api/v1/analytics/summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            confirmed_incident_count: 0,
+            average_verified_safety_score: null,
+            coverage_status: 'NO_DATA',
+            high_risk_zone_count: 0,
+            assessment_count: 0,
+          }),
+        }
+      }
+      incidentsAttempts += 1
+      if (incidentsAttempts === 1) {
+        throw new Error('offline')
+      }
+      return {
         ok: true,
         json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
-      })
+      }
+    })
 
     render(<DashboardPage />)
     expect(screen.getByText('Loading incident data')).toBeInTheDocument()
@@ -23,21 +45,72 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('Live incident data')).toBeInTheDocument()
   })
 
-  it('shows genuine LIVE empty state when API returns zero incidents', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
+  it('shows genuine LIVE empty state and real analytics summary values', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      if (String(url).includes('/api/v1/analytics/summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            confirmed_incident_count: 0,
+            average_verified_safety_score: 84.5,
+            coverage_status: 'CALCULATED',
+            high_risk_zone_count: 2,
+            assessment_count: 4,
+          }),
+        }
+      }
+      return {
+        ok: true,
+        json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
+      }
     })
 
     render(<DashboardPage />)
     expect(await screen.findByText('Live incident data')).toBeInTheDocument()
     expect(screen.getByText('No confirmed incidents stored yet.')).toBeInTheDocument()
+    expect(await screen.findByText('84.5')).toBeInTheDocument()
   })
 
   it('shows inline error and retries when incident detail fetch fails', async () => {
     const user = userEvent.setup()
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce({
+    let detailAttempts = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const target = String(url)
+      if (target.includes('/api/v1/analytics/summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            confirmed_incident_count: 1,
+            average_verified_safety_score: null,
+            coverage_status: 'INSUFFICIENT_COVERAGE',
+            high_risk_zone_count: 0,
+            assessment_count: 1,
+          }),
+        }
+      }
+      if (target.includes('/api/v1/incidents/inc-100')) {
+        detailAttempts += 1
+        if (detailAttempts === 1) {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({ error: { code: 'SERVER_ERROR', message: 'Detail error.' } }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            incident_id: 'inc-100',
+            event_type: 'NO_HELMET',
+            severity: 'HIGH',
+            status: 'CONFIRMED',
+            zone_id: 'ZONE_A',
+            explanation: 'Recovered incident detail.',
+            created_at: '2026-12-20T10:00:00Z',
+          }),
+        }
+      }
+      return {
         ok: true,
         json: async () => ({
           items: [
@@ -54,24 +127,8 @@ describe('DashboardPage', () => {
           limit: 50,
           offset: 0,
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        json: async () => ({ error: { code: 'SERVER_ERROR', message: 'Detail error.' } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          incident_id: 'inc-100',
-          event_type: 'NO_HELMET',
-          severity: 'HIGH',
-          status: 'CONFIRMED',
-          zone_id: 'ZONE_A',
-          explanation: 'Recovered incident detail.',
-          created_at: '2026-12-20T10:00:00Z',
-        }),
-      })
+      }
+    })
 
     render(<DashboardPage />)
     const rowButton = await screen.findByRole('button', { name: /PPE not detected/i })

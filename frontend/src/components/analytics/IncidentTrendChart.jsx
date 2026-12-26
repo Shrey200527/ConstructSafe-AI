@@ -118,7 +118,9 @@ function IncidentTrendChart({
                   ? 'Loading incident trend data…'
                   : status === 'error'
                     ? 'Unable to load incident trend data.'
-                    : 'Awaiting analytics API'}
+                    : isReady
+                      ? 'No confirmed incidents recorded for the selected period.'
+                      : 'Awaiting analytics API'}
               </strong>
               <span>
                 No fabricated chart points are displayed. Raw frame detections are never plotted as incidents.
@@ -170,7 +172,9 @@ function IncidentTrendChart({
                   ? 'Loading safety score trend data…'
                   : status === 'error'
                     ? 'Unable to load safety score trend data.'
-                    : 'Awaiting analytics API'}
+                    : isReady
+                      ? 'No verified safety scores available for the selected period.'
+                      : 'Awaiting analytics API'}
               </strong>
               <span>
                 Snapshots marked INSUFFICIENT_COVERAGE are withheld and never plotted as score 0.

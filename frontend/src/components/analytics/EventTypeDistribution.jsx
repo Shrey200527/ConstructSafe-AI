@@ -68,7 +68,9 @@ function EventTypeDistribution({
               ? 'Loading event-type counts…'
               : status === 'error'
                 ? 'Unable to load event-type counts.'
-                : 'Awaiting analytics API'}
+                : isReady
+                  ? 'No event-type records for the selected filters.'
+                  : 'Awaiting analytics API'}
           </strong>
           <span>
             PPE compliance percentages are not calculated from confirmed violation counts.
@@ -77,7 +79,9 @@ function EventTypeDistribution({
       )}
 
       <p className="severity-note">
-        Requires backend aggregation endpoint for accurate database-wide totals.
+        {isReady
+          ? 'Counts reflect confirmed incidents returned by GET /api/v1/analytics/event-types.'
+          : 'Requires backend aggregation endpoint for accurate database-wide totals.'}
       </p>
     </section>
   )

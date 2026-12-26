@@ -2,9 +2,25 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
-from .users import UserResponse
+from .users import UserResponse, UserRole
+
+
+class DemoUserResponse(BaseModel):
+    """Consistent /auth/me profile for synthetic DEMO_MODE principal (no DB row)."""
+
+    id: None = None
+    full_name: str
+    email: str
+    role: UserRole
+    is_active: bool
+    is_demo: Literal[True] = True
+    last_login_at: None = None
+    created_at: None = None
+    updated_at: None = None
 
 
 class LoginRequest(BaseModel):
