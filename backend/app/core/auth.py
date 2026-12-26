@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
@@ -65,14 +66,43 @@ def require_worker_token(
         )
 
 
+@dataclass(frozen=True)
+class DemoPrincipal:
+    """Synthetic non-ADMIN identity used only when DEMO_MODE=true outside production."""
+
+    id: UUID | None = None
+    full_name: str = "Demo Safety Officer"
+    email: str = "demo@constructsafe.local"
+    role: str = "SAFETY_OFFICER"
+    is_active: bool = True
+    is_demo: bool = True
+
+
+DEMO_PRINCIPAL = DemoPrincipal()
+
+
 def get_current_user(
     db: Annotated[Session, Depends(get_db)],
     app_settings: Annotated[Settings, Depends(get_settings)],
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
-) -> User:
-    """Authenticate a Bearer JWT and return the active User record."""
+) -> User | DemoPrincipal:
+    """Authenticate a Bearer JWT and return the active User record.
+
+    When `DEMO_MODE=true` in a non-production environment and no Authorization
+    token is presented, returns a synthetic SAFETY_OFFICER identity (`id=None`).
+    Never grants ADMIN privileges and never bypasses worker token checks.
+    """
     token = _extract_presented_token(None, authorization)
     if token is None:
+        if app_settings.demo_mode:
+            if app_settings.app_env == "production":
+                raise AppAPIError(
+                    status_code=403,
+                    code="DEMO_MODE_FORBIDDEN",
+                    message="DEMO_MODE is not permitted in production.",
+                    details={},
+                )
+            return DEMO_PRINCIPAL
         raise AppAPIError(
             status_code=401,
             code="UNAUTHORIZED",

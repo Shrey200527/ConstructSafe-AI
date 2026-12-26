@@ -4,7 +4,13 @@ const STATUS_LABELS = {
   checking: 'Checking backend…',
 }
 
-function Topbar({ pageTitle, backendStatus = 'checking', currentUser = null, onLogout }) {
+function Topbar({
+  pageTitle,
+  backendStatus = 'checking',
+  currentUser = null,
+  demoMode = false,
+  onLogout,
+}) {
   const label = STATUS_LABELS[backendStatus] ?? STATUS_LABELS.checking
 
   return (
@@ -15,6 +21,11 @@ function Topbar({ pageTitle, backendStatus = 'checking', currentUser = null, onL
         <span className="topbar-page">{pageTitle}</span>
       </div>
       <div className="topbar-actions">
+        {demoMode && (
+          <span className="role-badge" role="status">
+            DEMO MODE
+          </span>
+        )}
         <div className="environment-badge" role="status" aria-live="polite">
           <span
             className={`environment-dot${backendStatus === 'connected' ? ' is-connected' : backendStatus === 'unavailable' ? ' is-unavailable' : ''}`}
@@ -28,7 +39,7 @@ function Topbar({ pageTitle, backendStatus = 'checking', currentUser = null, onL
             <span className="role-badge">{currentUser.role.replaceAll('_', ' ')}</span>
           </div>
         )}
-        {onLogout && (
+        {!demoMode && onLogout && (
           <button
             className="logout-button"
             onClick={onLogout}
