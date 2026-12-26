@@ -177,7 +177,7 @@ function App({ demoMode = ENV_DEMO_MODE }) {
         />
         <main className="page-content" id="main-content" tabIndex={-1}>
           {activePage === 'Overview' ? (
-            <DashboardPage onNavigate={handleNavigate} />
+            <DashboardPage demoMode={demoMode} onNavigate={handleNavigate} />
           ) : activePage === 'Video Analysis' ? (
             <VideoAnalysisPage
               backendReachable={backendReachable}
@@ -194,9 +194,9 @@ function App({ demoMode = ENV_DEMO_MODE }) {
               userRole={currentUser.role}
             />
           ) : activePage === 'Safety Analytics' ? (
-            <SafetyAnalyticsPage liveMode />
+            <SafetyAnalyticsPage demoMode={demoMode} liveMode />
           ) : activePage === 'Reports' ? (
-            <ReportsPage liveMode userRole={currentUser.role} />
+            <ReportsPage demoMode={demoMode} liveMode userRole={currentUser.role} />
           ) : activePage === 'Users' && currentUser.role === 'ADMIN' ? (
             <UsersPage currentUser={currentUser} />
           ) : activePage === 'Settings' ? (

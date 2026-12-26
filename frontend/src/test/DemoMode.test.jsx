@@ -18,10 +18,11 @@ describe('Temporary DEMO_MODE', () => {
 
     render(<App demoMode />)
 
-    // Opens directly to Overview without Sign in
+    // Opens directly to Overview without Sign in, shows labelled DEMO / SAMPLE DATA when live feed is empty
     expect(screen.queryByRole('heading', { level: 1, name: 'Sign in' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
     expect(screen.getByText('DEMO MODE')).toBeInTheDocument()
+    expect(await screen.findByText('DEMO / SAMPLE DATA')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
 
     // ADMIN-only Users page is hidden

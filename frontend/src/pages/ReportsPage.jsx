@@ -3,6 +3,7 @@ import Icon from '../components/layout/Icon.jsx'
 import ReportConfigPanel from '../components/reports/ReportConfigPanel.jsx'
 import ReportHistoryTable from '../components/reports/ReportHistoryTable.jsx'
 import ReportTypesOverview from '../components/reports/ReportTypesOverview.jsx'
+import { demoReports } from '../services/dashboardData.js'
 import {
   ApiError,
   downloadReportFile,
@@ -31,6 +32,7 @@ function ReportsPage({
   generateError = '',
   onGenerate,
   liveMode = false,
+  demoMode = false,
   userRole = 'SAFETY_OFFICER',
 }) {
   const canGenerate = userRole === 'ADMIN' || userRole === 'SAFETY_OFFICER'
@@ -127,9 +129,10 @@ function ReportsPage({
     }
   }
 
-  const effectiveStatus = liveMode ? liveStatus : status
+  const showDemoReports = demoMode && liveStatus !== 'loading' && liveReports.length === 0
+  const effectiveStatus = showDemoReports ? 'ready' : liveMode ? liveStatus : status
   const effectiveConnected = liveMode || apiConnected
-  const effectiveReports = liveMode ? liveReports : reports
+  const effectiveReports = showDemoReports ? demoReports : liveMode ? liveReports : reports
   const effectiveZones = liveMode ? liveZones : zoneOptions
   const effectiveGenerating = liveMode ? liveGenerating : isGenerating
   const effectiveError = liveMode ? liveError : generateError

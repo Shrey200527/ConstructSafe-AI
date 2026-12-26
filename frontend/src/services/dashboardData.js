@@ -115,3 +115,102 @@ export function getDemoDashboardData(rangeDays = 30) {
     ],
   }
 }
+
+export function getDemoAnalyticsData() {
+  const eventTypeCounts = {}
+  const zoneCounts = {}
+  for (const inc of demoIncidents) {
+    const key = inc.event.toUpperCase().replaceAll(' ', '_')
+    eventTypeCounts[key] = (eventTypeCounts[key] ?? 0) + 1
+    zoneCounts[inc.location] = (zoneCounts[inc.location] ?? 0) + 1
+  }
+
+  const incidentByDate = {}
+  for (const inc of demoIncidents) {
+    incidentByDate[inc.date] = (incidentByDate[inc.date] ?? 0) + 1
+  }
+
+  const incidentSeries = Object.keys(incidentByDate)
+    .sort()
+    .map((date) => ({ bucket: date, value: incidentByDate[date], count: incidentByDate[date] }))
+
+  const safetyScoreSeries = demoTrend.slice(-14).map((point) => ({
+    bucket: point.date,
+    value: point.compliance,
+    count: 1,
+  }))
+
+  const averageScore = safetyScoreSeries.length
+    ? Number(
+      (safetyScoreSeries.reduce((sum, p) => sum + p.value, 0) / safetyScoreSeries.length).toFixed(1),
+    )
+    : null
+
+  const zones = Object.entries(zoneCounts)
+    .sort((a, b) => b[1] - a[1])
+    .map(([location, count]) => ({
+      zone_id: `DEMO_${location.toUpperCase().replaceAll(' ', '_')}`,
+      name: location,
+      incident_count: count,
+      safety_score: Math.max(60, Number((96 - count * 7.5).toFixed(1))),
+      safety_score_status: 'DEMO_SAMPLE',
+      risk_level: count >= 2 ? 'HIGH' : 'MEDIUM',
+      risk_score: Number((count * 2.5).toFixed(1)),
+      coverage_verified: false,
+    }))
+
+  return {
+    summary: {
+      confirmed_incident_count: demoIncidents.length,
+      event_type_counts: eventTypeCounts,
+      latest_safety_score: safetyScoreSeries[safetyScoreSeries.length - 1]?.value ?? null,
+      average_verified_safety_score: averageScore,
+      coverage_status: 'DEMO_SAMPLE',
+      high_risk_zone_count: zones.filter((z) => z.risk_level === 'HIGH').length,
+      assessment_count: safetyScoreSeries.length + zones.length,
+      ppe_compliance_available: false,
+    },
+    trends: {
+      bucket: 'day',
+      incident_series: incidentSeries,
+      safety_score_series: safetyScoreSeries,
+    },
+    zones,
+    coverage: {
+      total_jobs: 12,
+      completed_jobs: 12,
+      verified_score_count: 0,
+      insufficient_coverage_score_count: 0,
+      verified_risk_count: 0,
+      insufficient_data_risk_count: 0,
+      safety_score_status: 'DEMO / SAMPLE DATA',
+      risk_status: 'DEMO / SAMPLE DATA',
+      ppe_compliance_available: false,
+    },
+  }
+}
+
+export const demoReports = [
+  {
+    id: 'DEMO-RPT-001',
+    report_id: 'DEMO-RPT-001',
+    title: 'DEMO · Construction Safety Summary (Sample)',
+    report_type: 'SAFETY_SUMMARY',
+    output_format: 'PDF',
+    scope_label: 'DEMO · North Ridge Tower',
+    created_at: `${DEMO_DATA_AS_OF}T12:00:00Z`,
+    status: 'DEMO',
+    download_url: null,
+  },
+  {
+    id: 'DEMO-RPT-002',
+    report_id: 'DEMO-RPT-002',
+    title: 'DEMO · Incident Analysis Export (Sample)',
+    report_type: 'INCIDENT_ANALYSIS',
+    output_format: 'CSV',
+    scope_label: 'DEMO · Past 90 days',
+    created_at: `${DEMO_DATA_AS_OF}T11:30:00Z`,
+    status: 'DEMO',
+    download_url: null,
+  },
+]

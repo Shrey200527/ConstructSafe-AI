@@ -12,6 +12,7 @@ import {
 } from '../services/dashboardData.js'
 import {
   getAnalyticsSummary,
+  getAnalyticsTrends,
   getIncident,
   listIncidents,
   mapApiIncidentToDisplay,
@@ -28,10 +29,11 @@ function buildSeverityDistribution(incidents) {
   }))
 }
 
-function DashboardPage({ onNavigate }) {
+function DashboardPage({ onNavigate, demoMode = false }) {
   const [rangeDays, setRangeDays] = useState(30)
   const [live, setLive] = useState({ mode: 'loading', items: [], total: 0, error: '' })
   const [analyticsSummary, setAnalyticsSummary] = useState(null)
+  const [analyticsTrends, setAnalyticsTrends] = useState(null)
   const [reloadTick, setReloadTick] = useState(0)
   const [selectedIncident, setSelectedIncident] = useState(null)
   const [incidentDetail, setIncidentDetail] = useState(null)
@@ -78,6 +80,18 @@ function DashboardPage({ onNavigate }) {
         }
       })
 
+    getAnalyticsTrends({ bucket: 'day' })
+      .then((trends) => {
+        if (!cancelled && trends && typeof trends === 'object') {
+          setAnalyticsTrends(trends)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAnalyticsTrends(null)
+        }
+      })
+
     return () => {
       cancelled = true
       detailRequestIdRef.current += 1
@@ -85,15 +99,23 @@ function DashboardPage({ onNavigate }) {
   }, [reloadTick])
 
   const isLoading = live.mode === 'loading'
-  const isLive = live.mode === 'live'
-  const isError = live.mode === 'error'
+  const hasLiveData = live.mode === 'live' && live.total > 0
+  const useDemoDataset = demoMode && !isLoading && !hasLiveData
+  const isLive = live.mode === 'live' && !useDemoDataset
+  const isError = live.mode === 'error' && !useDemoDataset
   const incidents = useMemo(
-    () => (isLive ? live.items : []),
-    [isLive, live.items],
+    () => (useDemoDataset ? demoData.incidents : isLive ? live.items : []),
+    [useDemoDataset, demoData.incidents, isLive, live.items],
   )
   const severityDistribution = useMemo(
-    () => (isLive ? buildSeverityDistribution(live.items) : buildSeverityDistribution([])),
-    [isLive, live.items],
+    () => (
+      useDemoDataset
+        ? demoData.severityDistribution
+        : isLive
+          ? buildSeverityDistribution(live.items)
+          : buildSeverityDistribution([])
+    ),
+    [useDemoDataset, demoData.severityDistribution, isLive, live.items],
   )
 
   async function fetchIncidentDetail(incident) {
@@ -140,6 +162,14 @@ function DashboardPage({ onNavigate }) {
   }
 
   const metrics = useMemo(() => {
+    if (useDemoDataset) {
+      return demoData.metrics.map((metric) => ({
+        ...metric,
+        context: metric.context.startsWith('DEMO')
+          ? metric.context
+          : `DEMO · ${metric.context}`,
+      }))
+    }
     const scoreVal =
       analyticsSummary?.average_verified_safety_score !== null
       && analyticsSummary?.average_verified_safety_score !== undefined
@@ -208,7 +238,20 @@ function DashboardPage({ onNavigate }) {
         tone: 'blue',
       },
     ]
-  }, [analyticsSummary, isError, isLive, isLoading, live.total])
+  }, [analyticsSummary, demoData.metrics, isError, isLive, isLoading, live.total, useDemoDataset])
+
+  const liveTrendData = useMemo(() => {
+    const series = analyticsTrends?.safety_score_series
+    if (!Array.isArray(series) || series.length === 0) {
+      return []
+    }
+    return series
+      .filter((point) => typeof point?.value === 'number' && Number.isFinite(point.value) && point.bucket)
+      .map((point) => ({ date: point.bucket, compliance: point.value }))
+  }, [analyticsTrends])
+
+  const trendMode = liveTrendData.length > 0 ? 'live' : useDemoDataset ? 'demo' : 'unavailable'
+  const trendData = liveTrendData.length > 0 ? liveTrendData : useDemoDataset ? demoData.trend : []
 
   return (
     <div className="dashboard-page">
@@ -224,16 +267,20 @@ function DashboardPage({ onNavigate }) {
           <strong>
             {isLoading
               ? 'Loading incident data'
-              : isLive
-                ? 'Live incident data'
-                : 'Backend data unavailable'}
+              : useDemoDataset
+                ? 'DEMO / SAMPLE DATA'
+                : isLive
+                  ? 'Live incident data'
+                  : 'Backend data unavailable'}
           </strong>
           <span>
             {isLoading
               ? 'Requesting confirmed incidents from the backend API.'
-              : isLive
-                ? 'Incident counts and severity distribution below come directly from the backend API. Unsupplied trends and site metrics are withheld.'
-                : live.error || 'Could not load confirmed incidents from the backend API. No demonstration incidents are substituted.'}
+              : useDemoDataset
+                ? 'Showing clearly labelled synthetic DEMO data because DEMO_MODE is enabled and no live processed incidents exist yet. Real processed videos replace this automatically without mixing data.'
+                : isLive
+                  ? 'Incident counts and severity distribution below come directly from the backend API. Unsupplied trends and site metrics are withheld.'
+                  : live.error || 'Could not load confirmed incidents from the backend API. No demonstration incidents are substituted.'}
           </span>
         </div>
         {isError && (
@@ -293,10 +340,10 @@ function DashboardPage({ onNavigate }) {
       </section>
 
       <div className="dashboard-visualizations">
-        <SafetyTrendChart data={demoData.trend} rangeDays={rangeDays} />
+        <SafetyTrendChart data={trendData} mode={trendMode} rangeDays={rangeDays} />
         <SeverityDistribution
           distribution={severityDistribution}
-          mode={live.mode}
+          mode={useDemoDataset ? 'demo' : live.mode}
           total={incidents.length}
         />
       </div>
@@ -309,7 +356,7 @@ function DashboardPage({ onNavigate }) {
           detailError={detailError}
           detailLoading={detailLoading}
           incidents={incidents}
-          mode={live.mode}
+          mode={useDemoDataset ? 'demo' : live.mode}
           onRetryDetail={handleRetryIncidentDetail}
           onSelectIncident={isLive ? handleSelectIncident : undefined}
           selectedIncident={selectedIncident}
