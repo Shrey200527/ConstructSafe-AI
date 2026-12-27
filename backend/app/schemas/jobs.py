@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from .common import ResultSummary, UTCDatetime
 
-from typing import Any
 
 class JobErrorDetail(BaseModel):
     """[PROVISIONAL] Safe error information stored on a failed ProcessingJob."""

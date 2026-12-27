@@ -59,10 +59,23 @@ cannot parse. Convert it to a plain libpq URL first:
 $pgUrl = $env:DATABASE_URL -replace '^postgresql\+\w+://', 'postgresql://'
 
 # Fresh PostgreSQL database — apply in order:
+$pgUrl = $env:DATABASE_URL -replace '^postgresql\+\w+://', 'postgresql://'
 psql $pgUrl -f backend/migrations/000_baseline_schema.sql
 psql $pgUrl -f backend/migrations/001_create_users_table.sql
 psql $pgUrl -f backend/migrations/002_create_reports_table.sql
+psql $pgUrl -f backend/migrations/003_add_analysis_metadata_to_processing_jobs.sql
 ```
+
+`003_add_analysis_metadata_to_processing_jobs.sql` adds
+`processing_jobs.analysis_metadata` (worker safety-analysis diagnostics).
+**Existing databases created before this column existed MUST apply it** —
+without it, video upload fails at `db.refresh(job)` with
+`no such column: processing_jobs.analysis_metadata` (surfaced as
+"Failed to save uploaded video metadata"). All migrations are idempotent
+(`IF NOT EXISTS`) and safe to re-run. For SQLite dev databases, either run
+the documented `ALTER TABLE` in the migration file's header or simply
+re-run `python backend/scripts/init_db.py`, which now also applies known
+additive columns to existing tables.
 
 (Alternatively set `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE` and run
 `psql -f <file>` without a URL.)
@@ -109,6 +122,10 @@ python backend/scripts/bootstrap_admin.py
   (503) when the token is unset.
 - `ADMIN_API_TOKEN` was removed — it had no consumer; analytics endpoints use
   JWT RBAC (`docs/analytics-api.md`).
+- **Demo mode (non-production only):** `DEMO_MODE=true` lets requests without
+  a JWT act as a synthetic `SAFETY_OFFICER` (`DemoPrincipal`, `id=None`).
+  It is rejected at startup when `APP_ENV=production`, never grants ADMIN,
+  and does not bypass `WORKER_API_TOKEN`. Keep `DEMO_MODE=false` for real use.
 
 ## Uploading a video (authenticated)
 
