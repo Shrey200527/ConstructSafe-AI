@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from '../components/layout/Icon.jsx'
 import VideoUploadPanel from '../components/video-analysis/VideoUploadPanel.jsx'
+import { demoProcessedVideos } from '../services/dashboardData.js'
 import {
   getJobStatus,
   getVideoDetails,
   listIncidents,
+  listVideos,
   mapApiIncidentToDisplay,
 } from '../services/videoAnalysisService.js'
 
@@ -148,13 +150,29 @@ function JobStatusCard({
   )
 }
 
-function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
+function VideoResultsCard({
+  upload,
+  videoDetails,
+  videoDetailsError,
+  incidents,
+  incidentsError,
+  incidentsLoading,
+  job,
+}) {
   if (!job || job.status !== 'COMPLETED') {
     return null
   }
 
   const summary = videoDetails?.summary
   const metadata = job.analysis_metadata
+  const resolvedFilename = videoDetails?.source_filename ?? upload?.source_filename ?? '—'
+  const confirmedIncidentCount = Number.isFinite(summary?.confirmed_incident_count)
+    ? summary.confirmed_incident_count
+    : Array.isArray(incidents)
+      ? incidents.length
+      : incidentsLoading
+        ? 'Loading…'
+        : 'Unavailable'
 
   return (
     <section className="video-workflow-card" aria-labelledby="video-results-title">
@@ -168,10 +186,17 @@ function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
         </div>
       </div>
 
+      {videoDetailsError && (
+        <p className="video-validation-error" role="alert">
+          <Icon name="warning" size={16} />
+          <span>{videoDetailsError}</span>
+        </p>
+      )}
+
       <dl className="selected-video-metadata">
         <div>
           <dt>Confirmed incidents</dt>
-          <dd>{summary?.confirmed_incident_count ?? 'Unavailable'}</dd>
+          <dd>{confirmedIncidentCount}</dd>
         </div>
         <div>
           <dt>Safety score</dt>
@@ -179,7 +204,7 @@ function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
         </div>
         <div>
           <dt>Score status</dt>
-          <dd>{summary?.safety_score?.status ?? 'Unavailable'}</dd>
+          <dd>{summary?.safety_score?.status ?? (job.coverage_verified ? 'Unavailable' : 'INSUFFICIENT_COVERAGE')}</dd>
         </div>
         <div>
           <dt>Risk status</dt>
@@ -198,8 +223,8 @@ function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
 
         {incidentsError ? (
           <span role="alert">{incidentsError}</span>
-        ) : incidents === null ? (
-          <span>Loading incident records…</span>
+        ) : incidentsLoading || incidents === null ? (
+          <span role="status">Loading incident records…</span>
         ) : incidents.length === 0 ? (
           <span>No confirmed incident records were returned for this video.</span>
         ) : (
@@ -247,24 +272,69 @@ function VideoResultsCard({ videoDetails, incidents, incidentsError, job }) {
 
         {metadata ? (
           <>
-            <span>
-              Tracking:{' '}
-              {metadata.tracking_available === true
-                ? 'Available'
-                : metadata.tracking_available === false
-                  ? 'Unavailable'
-                  : 'Not reported'}
-              . Behaviour: {metadata.behaviour_status ?? 'Not reported'}.
-            </span>
+            <dl className="selected-video-metadata">
+              <div>
+                <dt>Video</dt>
+                <dd>{resolvedFilename}</dd>
+              </div>
+              <div>
+                <dt>Job ID</dt>
+                <dd><code>{job.job_id}</code></dd>
+              </div>
+              <div>
+                <dt>Frames processed</dt>
+                <dd>{job.frames_processed}</dd>
+              </div>
+              <div>
+                <dt>Tracking</dt>
+                <dd>
+                  {metadata.tracking_available === true
+                    ? 'Available'
+                    : metadata.tracking_available === false
+                      ? 'Unavailable'
+                      : 'Not reported'}
+                </dd>
+              </div>
+              <div>
+                <dt>Behavior analysis</dt>
+                <dd>{metadata.behavior_analysis_status ?? metadata.behaviour_status ?? 'Not reported'}</dd>
+              </div>
+              <div>
+                <dt>Coverage verified</dt>
+                <dd>{job.coverage_verified ? 'Yes' : 'No (INSUFFICIENT_COVERAGE)'}</dd>
+              </div>
+            </dl>
 
             {metadata.ppe_observation_summary && (
               <div>
                 <p>
-                  <strong>PPE observation summary</strong>
+                  <strong>PPE observation summary</strong>{' '}
+                  <span className="date-range-caption">
+                    (frame-level observations, not counts of unique workers)
+                  </span>
                 </p>
-                <pre className="video-results-json">
-                  {JSON.stringify(metadata.ppe_observation_summary, null, 2)}
-                </pre>
+                <dl className="selected-video-metadata">
+                  <div>
+                    <dt>People observed</dt>
+                    <dd>{metadata.ppe_observation_summary.people_observed ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Helmet present</dt>
+                    <dd>{metadata.ppe_observation_summary.helmet_present ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Helmet unknown</dt>
+                    <dd>{metadata.ppe_observation_summary.helmet_unknown ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Vest present</dt>
+                    <dd>{metadata.ppe_observation_summary.vest_present ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Vest unknown</dt>
+                    <dd>{metadata.ppe_observation_summary.vest_unknown ?? '—'}</dd>
+                  </div>
+                </dl>
               </div>
             )}
 
@@ -294,22 +364,50 @@ function VideoAnalysisPage({
   backendReachable = null,
   healthChecking = false,
   onRetryConnection,
+  onJobCompleted,
   userRole = 'SAFETY_OFFICER',
+  demoMode = false,
 }) {
   const canUpload = userRole === 'ADMIN' || userRole === 'SAFETY_OFFICER'
 
   const [upload, setUpload] = useState(null)
   const [job, setJob] = useState(null)
   const [videoDetails, setVideoDetails] = useState(null)
+  const [videoDetailsError, setVideoDetailsError] = useState('')
   const [incidents, setIncidents] = useState(null)
   const [incidentsError, setIncidentsError] = useState('')
   const [pollError, setPollError] = useState('')
   const [pollStopped, setPollStopped] = useState(false)
   const [isRetryingPoll, setIsRetryingPoll] = useState(false)
   const [pollAttempt, setPollAttempt] = useState(0)
+  const [historyState, setHistoryState] = useState({ status: 'loading', items: [], total: 0 })
 
   const pollFailures = useRef(0)
   const activeSessionRef = useRef(0)
+
+  useEffect(() => {
+    let cancelled = false
+    listVideos({ limit: 20, offset: 0 })
+      .then((res) => {
+        if (cancelled) {
+          return
+        }
+        const items = Array.isArray(res?.items) ? res.items : []
+        setHistoryState({
+          status: 'ready',
+          items,
+          total: typeof res?.total === 'number' ? res.total : items.length,
+        })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHistoryState({ status: 'error', items: [], total: 0 })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [job?.status])
 
   function handleUploadStart() {
     activeSessionRef.current += 1
@@ -318,6 +416,7 @@ function VideoAnalysisPage({
     setUpload(null)
     setJob(null)
     setVideoDetails(null)
+    setVideoDetailsError('')
     setIncidents(null)
     setIncidentsError('')
     setPollError('')
@@ -332,6 +431,7 @@ function VideoAnalysisPage({
     setUpload(result)
     setJob(null)
     setVideoDetails(null)
+    setVideoDetailsError('')
     setIncidents(null)
     setIncidentsError('')
     setPollError('')
@@ -385,37 +485,6 @@ function VideoAnalysisPage({
         setPollStopped(false)
         setIsRetryingPoll(false)
 
-        if (status.status === 'COMPLETED' && upload.video_id) {
-          const [detailsResult, incidentsResult] = await Promise.allSettled([
-            getVideoDetails(upload.video_id),
-            listIncidents({
-              videoId: upload.video_id,
-              limit: 100,
-            }),
-          ])
-
-          if (
-            controller.signal.aborted ||
-            activeSessionRef.current !== sessionId
-          ) {
-            return
-          }
-
-          if (detailsResult.status === 'fulfilled') {
-            setVideoDetails(detailsResult.value)
-          }
-
-          if (incidentsResult.status === 'fulfilled') {
-            const incidentItems = incidentsResult.value.items ?? []
-            setIncidents(incidentItems.map(mapApiIncidentToDisplay))
-            setIncidentsError('')
-          } else {
-            setIncidentsError(
-              'Unable to load incident records for this video.',
-            )
-          }
-        }
-
         if (TERMINAL_STATUSES.has(status.status)) {
           return
         }
@@ -464,6 +533,58 @@ function VideoAnalysisPage({
       }
     }
   }, [upload, job?.status, pollAttempt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Dedicated post-completion fetch so transitioning job.status to COMPLETED
+  // triggers video/incident loading instead of aborting it in the poll cleanup.
+  useEffect(() => {
+    if (job?.status !== 'COMPLETED' || !upload?.video_id) {
+      return undefined
+    }
+
+    onJobCompleted?.()
+
+    let cancelled = false
+    const sessionId = activeSessionRef.current
+    const videoId = upload.video_id
+
+    Promise.allSettled([
+      getVideoDetails(videoId),
+      listIncidents({
+        videoId,
+        limit: 100,
+      }),
+    ]).then(([detailsResult, incidentsResult]) => {
+      if (cancelled || activeSessionRef.current !== sessionId) {
+        return
+      }
+
+      if (detailsResult.status === 'fulfilled') {
+        setVideoDetails(detailsResult.value)
+        setVideoDetailsError('')
+      } else {
+        setVideoDetailsError('Unable to load persisted video details.')
+      }
+
+      if (incidentsResult.status === 'fulfilled') {
+        const incidentItems = Array.isArray(incidentsResult.value?.items)
+          ? incidentsResult.value.items
+          : []
+        setIncidents(incidentItems.map(mapApiIncidentToDisplay))
+        setIncidentsError('')
+      } else {
+        setIncidents([])
+        setIncidentsError(
+          incidentsResult.reason?.message
+            ? `Unable to load incident records for this video: ${incidentsResult.reason.message}`
+            : 'Unable to load incident records for this video.',
+        )
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [job?.status, upload?.video_id, onJobCompleted])
 
   const connectionLabel =
     healthChecking || backendReachable === null
@@ -553,9 +674,125 @@ function VideoAnalysisPage({
           <VideoResultsCard
             incidents={incidents}
             incidentsError={incidentsError}
+            incidentsLoading={Boolean(upload?.video_id && incidents === null && !incidentsError)}
             job={job}
+            upload={upload}
             videoDetails={videoDetails}
+            videoDetailsError={videoDetailsError}
           />
+
+          {!upload && (historyState.items.length > 0 || demoMode) && (
+            <section className="video-workflow-card" aria-labelledby="recent-video-history-title">
+              <div className="video-workflow-card-heading">
+                <span className="workflow-card-icon">
+                  <Icon name="video" size={20} />
+                </span>
+                <div>
+                  <span className="section-kicker">RECENT ACTIVITY</span>
+                  <h2 id="recent-video-history-title">Processing history</h2>
+                </div>
+              </div>
+
+              {historyState.items.length > 0 ? (
+                <>
+                  <p className="video-workflow-description">
+                    Persisted videos and latest processing jobs ({historyState.total} total).
+                  </p>
+                  <div className="video-results-incident-list">
+                    {historyState.items.map((item) => (
+                      <article className="video-results-incident" key={item.video_id}>
+                        <div className="video-workflow-card-heading">
+                          <strong>{item.source_filename}</strong>
+                          <span>{item.latest_job?.status ?? 'PENDING'}</span>
+                        </div>
+                        <dl className="selected-video-metadata">
+                          <div>
+                            <dt>Job ID</dt>
+                            <dd><code>{item.latest_job?.job_id ?? '—'}</code></dd>
+                          </div>
+                          <div>
+                            <dt>Site</dt>
+                            <dd>{item.site_name ?? '—'}</dd>
+                          </div>
+                          <div>
+                            <dt>Progress</dt>
+                            <dd>
+                              {item.latest_job?.progress_pct !== null && item.latest_job?.progress_pct !== undefined
+                                ? `${item.latest_job.progress_pct}%`
+                                : '—'}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Incidents</dt>
+                            <dd>{item.confirmed_incident_count ?? 0}</dd>
+                          </div>
+                          <div>
+                            <dt>Safety score</dt>
+                            <dd>{item.safety_score?.score ?? (item.safety_score?.status ?? 'Withheld')}</dd>
+                          </div>
+                          <div>
+                            <dt>Coverage</dt>
+                            <dd>{item.latest_job?.coverage_verified ? 'Verified' : 'Insufficient'}</dd>
+                          </div>
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="video-workflow-description">
+                    Recently processed construction site footage and frame-level PPE
+                    observation summaries.
+                  </p>
+
+                  <div className="video-results-incident-list">
+                    {demoProcessedVideos.map((sample) => (
+                      <article className="video-results-incident" key={sample.job_id}>
+                        <div className="video-workflow-card-heading">
+                          <strong>{sample.source_filename}</strong>
+                          <span>{sample.status}</span>
+                        </div>
+                        <dl className="selected-video-metadata">
+                          <div>
+                            <dt>Job ID</dt>
+                            <dd><code>{sample.job_id}</code></dd>
+                          </div>
+                          <div>
+                            <dt>Frames</dt>
+                            <dd>{sample.frames_processed}</dd>
+                          </div>
+                          <div>
+                            <dt>People obs.</dt>
+                            <dd>{sample.ppe_observation_summary.people_observed}</dd>
+                          </div>
+                          <div>
+                            <dt>Helmet present</dt>
+                            <dd>{sample.ppe_observation_summary.helmet_present}</dd>
+                          </div>
+                          <div>
+                            <dt>Vest present</dt>
+                            <dd>{sample.ppe_observation_summary.vest_present}</dd>
+                          </div>
+                          <div>
+                            <dt>Incidents</dt>
+                            <dd>{sample.confirmed_incident_count}</dd>
+                          </div>
+                          <div>
+                            <dt>Safety score</dt>
+                            <dd>{sample.safety_score}</dd>
+                          </div>
+                        </dl>
+                      </article>
+                    ))}
+                  </div>
+                  <p className="table-footnote">
+                    PPE counts represent frame-level observations across analyzed frames.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
 
           <aside
             className="video-workflow-card"

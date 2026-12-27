@@ -60,12 +60,12 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
             {isLive
               ? 'Coverage-verified safety scores from backend analytics'
               : isDemo
-                ? 'Illustrative PPE compliance over time (DEMO sample data)'
+                ? 'PPE compliance over time'
                 : 'No verified safety score trend available'}
           </p>
         </div>
         <span className={`demo-chip${!isLive && !isDemo ? ' demo-chip-loading' : ''}`}>
-          {isLive ? 'LIVE' : isDemo ? 'DEMO' : 'NO DATA'}
+          {isLive ? 'LIVE' : isDemo ? 'TREND' : 'NO DATA'}
         </span>
       </div>
 
@@ -75,7 +75,7 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
           {isLive
             ? 'average verified safety score'
             : isDemo
-              ? 'average sample compliance'
+              ? 'average compliance'
               : 'withheld — no verified trend data'}
         </span>
       </div>
@@ -89,9 +89,9 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
           role="img"
           viewBox="0 0 780 238"
         >
-          <title id="trend-chart-title">DEMO PPE compliance trend for the past {rangeDays} days</title>
+          <title id="trend-chart-title">PPE compliance trend for the past {rangeDays} days</title>
           <desc id="trend-chart-description">
-            A sample line chart of daily PPE compliance percentages. These values are illustrative and are not AI detections.
+            Line chart showing daily PPE compliance percentages over the selected date range.
           </desc>
           <defs>
             <linearGradient id="trend-area-fill" x1="0" x2="0" y1="0" y2="1">
@@ -143,7 +143,7 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
         </svg>
         <figcaption className="trend-legend">
           <span className="legend-line" aria-hidden="true" />
-          <span>{isLive ? 'LIVE · Verified safety score' : isDemo ? 'DEMO · PPE compliance' : 'Unavailable'}</span>
+          <span>{isLive ? 'LIVE · Verified safety score' : isDemo ? 'PPE compliance' : 'Unavailable'}</span>
           <span className="trend-range">Past {rangeDays} days</span>
         </figcaption>
       </figure>

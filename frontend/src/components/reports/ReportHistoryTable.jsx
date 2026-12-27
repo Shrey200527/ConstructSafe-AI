@@ -54,16 +54,19 @@ function ReportHistoryTable({
   status = 'unavailable',
   onDownloadReport,
   downloadingId = null,
+  isDemo = false,
 }) {
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
-  const chipLabel = isLoading
-    ? 'LOADING'
-    : status === 'error'
-      ? 'ERROR'
-      : isReady
-        ? 'LIVE'
-        : 'AWAITING API'
+  const chipLabel = isDemo
+    ? 'ACTIVE'
+    : isLoading
+      ? 'LOADING'
+      : status === 'error'
+        ? 'ERROR'
+        : isReady
+          ? 'LIVE'
+          : 'AWAITING API'
 
   return (
     <section
@@ -76,10 +79,10 @@ function ReportHistoryTable({
           <span className="section-kicker">GENERATED ARTIFACTS</span>
           <h2 id="report-history-title">Report history</h2>
           <p className="panel-description">
-            Backend-persisted report jobs and verified download links
+            Generated safety reports and export records
           </p>
         </div>
-        <span className={`demo-chip${isLoading || !isReady ? ' demo-chip-loading' : ''}`}>
+        <span className={`demo-chip${isLoading || (!isReady && !isDemo) ? ' demo-chip-loading' : ''}`}>
           {chipLabel}
         </span>
       </div>

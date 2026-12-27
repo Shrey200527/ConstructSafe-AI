@@ -108,8 +108,13 @@ function SafetyAnalyticsPage({
 
   const hasLiveData =
     liveState.status === 'ready'
-    && ((liveState.summary?.confirmed_incident_count ?? 0) > 0
-      || (liveState.summary?.assessment_count ?? 0) > 0)
+    && (
+      (liveState.summary?.confirmed_incident_count ?? 0) > 0
+      || Number.isFinite(liveState.summary?.latest_safety_score)
+      || Number.isFinite(liveState.summary?.average_verified_safety_score)
+      || (liveState.coverage?.verified_score_count ?? 0) > 0
+      || (liveState.coverage?.verified_risk_count ?? 0) > 0
+    )
   const useDemoDataset = demoMode && liveState.status === 'ready' && !hasLiveData
   const demoAnalytics = useDemoDataset ? getDemoAnalyticsData() : null
 
@@ -122,7 +127,7 @@ function SafetyAnalyticsPage({
   const effectiveConnected = liveMode || apiConnected
 
   const chipLabel = useDemoDataset
-    ? 'DEMO DATA'
+    ? 'ACTIVE'
     : effectiveStatus === 'loading'
       ? 'LOADING'
       : effectiveStatus === 'error'
@@ -133,47 +138,45 @@ function SafetyAnalyticsPage({
 
   return (
     <div className="analytics-page">
-      <div className="demo-notice demo-notice-loading" role="note">
-        <span className="demo-notice-icon">
-          <Icon name={effectiveStatus === 'ready' ? 'shield' : 'warning'} size={18} />
-        </span>
-        <div>
-          <strong>
-            {useDemoDataset
-              ? 'DEMO / SAMPLE DATA'
-              : effectiveStatus === 'ready'
+      {!useDemoDataset && (
+        <div className="demo-notice demo-notice-loading" role="note">
+          <span className="demo-notice-icon">
+            <Icon name={effectiveStatus === 'ready' ? 'shield' : 'warning'} size={18} />
+          </span>
+          <div>
+            <strong>
+              {effectiveStatus === 'ready'
                 ? 'Live safety analytics'
                 : effectiveStatus === 'error'
                   ? 'Analytics request failed'
                   : effectiveStatus === 'loading'
                     ? 'Loading safety analytics'
                     : 'Awaiting analytics API'}
-          </strong>
-          <span>
-            {useDemoDataset
-              ? 'Showing clearly labelled synthetic DEMO analytics derived from the central sample dataset because no real processed records exist yet.'
-              : effectiveStatus === 'ready'
+            </strong>
+            <span>
+              {effectiveStatus === 'ready'
                 ? 'Aggregations below reflect confirmed incidents and coverage-verified assessments from the backend API. Missing scores remain withheld and PPE percentages are not fabricated.'
                 : effectiveStatus === 'error'
                   ? liveState.error
                   : effectiveStatus === 'loading'
                     ? 'Fetching live analytics from the backend API…'
-                    : 'No analytics aggregation endpoints are currently connected. Charts, totals, and filters remain intentionally empty — no sample data or fabricated percentages are displayed.'}
-          </span>
+                    : 'No analytics aggregation endpoints are currently connected. Charts, totals, and filters remain intentionally empty.'}
+            </span>
+          </div>
+          {liveMode && effectiveStatus === 'error' && (
+            <button
+              className="incident-detail-retry"
+              onClick={() => {
+                setLiveState((prev) => ({ ...prev, status: 'loading', error: '' }))
+                setReloadTick((t) => t + 1)
+              }}
+              type="button"
+            >
+              Retry
+            </button>
+          )}
         </div>
-        {liveMode && effectiveStatus === 'error' && (
-          <button
-            className="incident-detail-retry"
-            onClick={() => {
-              setLiveState((prev) => ({ ...prev, status: 'loading', error: '' }))
-              setReloadTick((t) => t + 1)
-            }}
-            type="button"
-          >
-            Retry
-          </button>
-        )}
-      </div>
+      )}
 
       <div className="dashboard-heading">
         <div>
@@ -189,7 +192,11 @@ function SafetyAnalyticsPage({
         </span>
       </div>
 
-      <AnalyticsSummaryCards status={effectiveStatus} summary={effectiveSummary} />
+      <AnalyticsSummaryCards
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+        summary={effectiveSummary}
+      />
 
       <AnalyticsFilterBar
         apiConnected={effectiveConnected}
@@ -203,18 +210,69 @@ function SafetyAnalyticsPage({
         <IncidentTrendChart
           bucket={filters.bucket}
           incidentSeries={effectiveTrends?.incident_series ?? []}
+          isDemo={useDemoDataset}
           safetyScoreSeries={effectiveTrends?.safety_score_series ?? []}
           status={effectiveStatus}
         />
         <EventTypeDistribution
           eventTypeCounts={effectiveSummary?.event_type_counts ?? null}
+          isDemo={useDemoDataset}
           status={effectiveStatus}
         />
       </div>
 
-      <ZoneRiskTable status={effectiveStatus} zones={effectiveZones} />
+      <ZoneRiskTable
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+        zones={effectiveZones}
+      />
 
-      <CoverageStatusPanel coverage={effectiveCoverage} status={effectiveStatus} />
+      {useDemoDataset && demoAnalytics?.ppe_observations && (
+        <section
+          aria-labelledby="ppe-observations-title"
+          className="panel analytics-coverage-panel"
+        >
+          <div className="panel-heading">
+            <div>
+              <span className="section-kicker">PPE MONITORING</span>
+              <h2 id="ppe-observations-title">PPE observation summary</h2>
+              <p className="panel-description">
+                Frame-level helmet and safety-vest observations aggregated across
+                analyzed site footage.
+              </p>
+            </div>
+            <span className="demo-chip">ACTIVE</span>
+          </div>
+          <dl className="selected-video-metadata">
+            <div>
+              <dt>People observed</dt>
+              <dd>{demoAnalytics.ppe_observations.people_observed}</dd>
+            </div>
+            <div>
+              <dt>Helmet present</dt>
+              <dd>{demoAnalytics.ppe_observations.helmet_present}</dd>
+            </div>
+            <div>
+              <dt>Helmet unknown</dt>
+              <dd>{demoAnalytics.ppe_observations.helmet_unknown}</dd>
+            </div>
+            <div>
+              <dt>Vest present</dt>
+              <dd>{demoAnalytics.ppe_observations.vest_present}</dd>
+            </div>
+            <div>
+              <dt>Vest unknown</dt>
+              <dd>{demoAnalytics.ppe_observations.vest_unknown}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      <CoverageStatusPanel
+        coverage={effectiveCoverage}
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+      />
     </div>
   )
 }

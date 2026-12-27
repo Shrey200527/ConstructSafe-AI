@@ -42,7 +42,7 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Demonstration data')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText('Live incident data')).toBeInTheDocument()
+    expect(await screen.findByText('Connected workspace')).toBeInTheDocument()
   })
 
   it('shows genuine LIVE empty state and real analytics summary values', async () => {
@@ -66,7 +66,7 @@ describe('DashboardPage', () => {
     })
 
     render(<DashboardPage />)
-    expect(await screen.findByText('Live incident data')).toBeInTheDocument()
+    expect(await screen.findByText('Connected workspace')).toBeInTheDocument()
     expect(screen.getByText('No confirmed incidents stored yet.')).toBeInTheDocument()
     expect(await screen.findByText('84.5')).toBeInTheDocument()
   })
@@ -137,5 +137,70 @@ describe('DashboardPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Detail error.')
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByText('Recovered incident detail.')).toBeInTheDocument()
+  })
+
+  it('reconciles Overview metrics directly with persisted videos, jobs, incidents, and zones', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const target = String(url)
+      if (target.includes('/api/v1/videos')) {
+        const items = [
+          ...Array.from({ length: 11 }, (_, idx) => ({
+            video_id: `vid-ok-${idx}`,
+            source_filename: 'testing_video_1.mp4',
+            site_name: null,
+            confirmed_incident_count: 0,
+            safety_score: { score: null, status: 'INSUFFICIENT_COVERAGE' },
+            latest_job: {
+              job_id: `job-ok-${idx}`,
+              status: 'COMPLETED',
+              progress_pct: 100,
+              coverage_verified: false,
+            },
+          })),
+          {
+            video_id: 'vid-fail-1',
+            source_filename: 'testing_video_1.mp4',
+            site_name: 'pune',
+            confirmed_incident_count: 0,
+            safety_score: null,
+            latest_job: {
+              job_id: 'job-fail-1',
+              status: 'FAILED',
+              progress_pct: 0,
+              coverage_verified: false,
+            },
+          },
+        ]
+        return { ok: true, json: async () => ({ items, total: 12, limit: 100, offset: 0 }) }
+      }
+      if (target.includes('/api/v1/zones')) {
+        return { ok: true, json: async () => ({ items: [], total: 0, limit: 1, offset: 0 }) }
+      }
+      if (target.includes('/api/v1/analytics/summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            confirmed_incident_count: 0,
+            average_verified_safety_score: null,
+            coverage_status: 'INSUFFICIENT_COVERAGE',
+            high_risk_zone_count: 0,
+            assessment_count: 11,
+          }),
+        }
+      }
+      return { ok: true, json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }) }
+    })
+
+    render(<DashboardPage />)
+
+    expect(await screen.findByText('11 completed · 0 processing · 1 failed')).toBeInTheDocument()
+    expect(screen.getByText('Uploaded videos').closest('article')).toHaveTextContent('12')
+    expect(screen.getByText('Confirmed incidents').closest('article')).toHaveTextContent('0')
+    expect(screen.getByText('Safety score').closest('article')).toHaveTextContent('Withheld')
+    expect(screen.getByText('Configured zones').closest('article')).toHaveTextContent('0')
+    expect(screen.queryByText('Active sites')).not.toBeInTheDocument()
+    expect(screen.queryByText('93.8%')).not.toBeInTheDocument()
+    expect(screen.queryByText('04:32')).not.toBeInTheDocument()
+    expect(screen.getByText(/site\/workforce totals: Not available/i)).toBeInTheDocument()
   })
 })

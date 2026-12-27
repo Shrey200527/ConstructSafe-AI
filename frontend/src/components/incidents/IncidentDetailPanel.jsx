@@ -200,7 +200,9 @@ function IncidentDetailPanel({
           )}
 
           <p className="table-footnote">
-            Read-only record from GET /api/v1/incidents/{'{incident_id}'}. Status edits, assignment, and notes are not supported by the current API.
+            {detail?.isDemo
+              ? 'Read-only incident record. Status edits, assignment, and notes are not currently enabled.'
+              : 'Read-only record from GET /api/v1/incidents/{incident_id}. Status edits, assignment, and notes are not supported by the current API.'}
           </p>
         </div>
       )}

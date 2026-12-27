@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from .common import ResultSummary, UTCDatetime
+from .common import ResultSummary, SafetyScoreSummary, UTCDatetime
 
 
 class VideoUploadLinks(BaseModel):
@@ -60,3 +60,26 @@ class VideoDetailResponse(BaseModel):
     latest_job: LatestJobSummary | None = None
     # [PROVISIONAL] Derived strictly from persisted rows; None when nothing is persisted yet.
     summary: ResultSummary | None = None
+
+
+class VideoListItem(BaseModel):
+    """Summary row for `GET /api/v1/videos`."""
+
+    video_id: UUID
+    source_filename: str
+    content_type: str
+    file_size_bytes: int
+    site_name: str | None = None
+    uploaded_at: UTCDatetime
+    latest_job: LatestJobSummary | None = None
+    confirmed_incident_count: int = 0
+    safety_score: SafetyScoreSummary | None = None
+
+
+class VideoListResponse(BaseModel):
+    """Paginated response payload for `GET /api/v1/videos`."""
+
+    items: list[VideoListItem]
+    total: int
+    limit: int
+    offset: int

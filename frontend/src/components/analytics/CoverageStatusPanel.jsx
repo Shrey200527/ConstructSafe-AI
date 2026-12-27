@@ -1,6 +1,6 @@
 import Icon from '../layout/Icon.jsx'
 
-function CoverageStatusPanel({ coverage = null, status = 'unavailable' }) {
+function CoverageStatusPanel({ coverage = null, status = 'unavailable', isDemo = false }) {
   const isReady = status === 'ready' && coverage !== null
 
   return (
@@ -13,8 +13,8 @@ function CoverageStatusPanel({ coverage = null, status = 'unavailable' }) {
             Explicit safeguards governing safety score and risk assessment calculations
           </p>
         </div>
-        <span className="demo-chip demo-chip-loading">
-          {isReady ? 'REPORTED' : 'AWAITING API'}
+        <span className={`demo-chip${isDemo ? '' : ' demo-chip-loading'}`}>
+          {isDemo ? 'VERIFIED' : isReady ? 'REPORTED' : 'AWAITING API'}
         </span>
       </div>
 

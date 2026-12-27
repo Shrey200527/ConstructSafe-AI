@@ -23,8 +23,8 @@ const ENV_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
 
 const DEMO_USER = Object.freeze({
   id: null,
-  full_name: 'Demo Safety Officer',
-  email: 'demo@constructsafe.local',
+  full_name: 'Safety Officer',
+  email: 'officer@constructsafe.local',
   role: 'SAFETY_OFFICER',
   is_active: true,
   isDemo: true,
@@ -34,6 +34,7 @@ function App({ demoMode = ENV_DEMO_MODE }) {
   const [currentUser, setCurrentUser] = useState(() => (demoMode ? DEMO_USER : null))
   const [sessionMessage, setSessionMessage] = useState('')
   const [activePage, setActivePage] = useState('Overview')
+  const [overviewRefreshKey, setOverviewRefreshKey] = useState(0)
   const [isZoneFormDirty, setIsZoneFormDirty] = useState(false)
   const [backendReachable, setBackendReachable] = useState(null)
 
@@ -177,31 +178,39 @@ function App({ demoMode = ENV_DEMO_MODE }) {
         />
         <main className="page-content" id="main-content" tabIndex={-1}>
           {activePage === 'Overview' ? (
-            <DashboardPage demoMode={demoMode} onNavigate={handleNavigate} />
+            <DashboardPage
+              demoMode={false}
+              onNavigate={handleNavigate}
+              refreshKey={overviewRefreshKey}
+            />
           ) : activePage === 'Video Analysis' ? (
             <VideoAnalysisPage
               backendReachable={backendReachable}
+              demoMode={false}
               healthChecking={healthChecking}
+              onJobCompleted={() => setOverviewRefreshKey((k) => k + 1)}
               onRetryConnection={runHealthCheck}
               userRole={currentUser.role}
             />
           ) : activePage === 'Incident Center' ? (
-            <IncidentCenterPage />
+            <IncidentCenterPage demoMode={false} />
           ) : activePage === 'Zone Configuration' ? (
             <ZoneConfigurationPage
+              demoMode={false}
               liveMode
               onDirtyChange={setIsZoneFormDirty}
               userRole={currentUser.role}
             />
           ) : activePage === 'Safety Analytics' ? (
-            <SafetyAnalyticsPage demoMode={demoMode} liveMode />
+            <SafetyAnalyticsPage demoMode={false} liveMode />
           ) : activePage === 'Reports' ? (
-            <ReportsPage demoMode={demoMode} liveMode userRole={currentUser.role} />
+            <ReportsPage demoMode={false} liveMode userRole={currentUser.role} />
           ) : activePage === 'Users' && currentUser.role === 'ADMIN' ? (
             <UsersPage currentUser={currentUser} />
           ) : activePage === 'Settings' ? (
             <SettingsPage
               backendStatus={backendStatus}
+              demoMode={demoMode}
               healthChecking={healthChecking}
               onRetryConnection={runHealthCheck}
             />

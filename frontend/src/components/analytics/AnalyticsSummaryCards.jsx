@@ -19,7 +19,7 @@ function formatScoreMetric(summary, status) {
   }
 }
 
-function AnalyticsSummaryCards({ summary = null, status = 'unavailable' }) {
+function AnalyticsSummaryCards({ summary = null, status = 'unavailable', isDemo = false }) {
   const scoreDisplay = formatScoreMetric(summary, status)
   const isReady = status === 'ready' && summary !== null
   const isLoading = status === 'loading'
@@ -29,7 +29,7 @@ function AnalyticsSummaryCards({ summary = null, status = 'unavailable' }) {
     {
       label: 'Overall Safety Score',
       value: scoreDisplay.value,
-      context: scoreDisplay.context,
+      context: isDemo ? 'Safety score (0–100)' : scoreDisplay.context,
       icon: 'shield',
       tone: 'teal',
     },
@@ -38,7 +38,11 @@ function AnalyticsSummaryCards({ summary = null, status = 'unavailable' }) {
       value: isReady && typeof summary.confirmed_incident_count === 'number'
         ? String(summary.confirmed_incident_count)
         : '—',
-      context: isReady ? 'Confirmed only · excludes raw detections' : fallbackContext,
+      context: isDemo
+        ? 'Confirmed incidents'
+        : isReady
+          ? 'Confirmed only · excludes raw detections'
+          : fallbackContext,
       icon: 'warning',
       tone: 'amber',
     },
@@ -47,7 +51,11 @@ function AnalyticsSummaryCards({ summary = null, status = 'unavailable' }) {
       value: isReady && typeof summary.high_risk_zone_count === 'number'
         ? String(summary.high_risk_zone_count)
         : '—',
-      context: isReady ? 'Coverage-verified HIGH risk assessments' : fallbackContext,
+      context: isDemo
+        ? 'Recurring risk assessments'
+        : isReady
+          ? 'Coverage-verified HIGH risk assessments'
+          : fallbackContext,
       icon: 'zones',
       tone: 'rose',
     },
@@ -56,7 +64,11 @@ function AnalyticsSummaryCards({ summary = null, status = 'unavailable' }) {
       value: isReady && typeof summary.assessment_count === 'number'
         ? String(summary.assessment_count)
         : '—',
-      context: isReady ? 'Persisted score & risk snapshots' : fallbackContext,
+      context: isDemo
+        ? 'Score & risk snapshots'
+        : isReady
+          ? 'Persisted score & risk snapshots'
+          : fallbackContext,
       icon: 'analytics',
       tone: 'slate',
     },

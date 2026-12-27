@@ -166,6 +166,14 @@ export async function uploadRecordedVideo(file, { siteName } = {}) {
   return apiFetch('/videos', { method: 'POST', body: formData })
 }
 
+export function listVideos({ limit = 20, offset = 0 } = {}) {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  })
+  return apiFetch(`/videos?${params.toString()}`)
+}
+
 export function getVideoDetails(videoId) {
   return apiFetch(`/videos/${encodeURIComponent(videoId)}`)
 }

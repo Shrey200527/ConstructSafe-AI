@@ -4,6 +4,7 @@ import ZoneFiltersToolbar from '../components/zones/ZoneFiltersToolbar.jsx'
 import ZoneForm from '../components/zones/ZoneForm.jsx'
 import ZoneSummaryCards from '../components/zones/ZoneSummaryCards.jsx'
 import ZoneTable from '../components/zones/ZoneTable.jsx'
+import { demoZones } from '../services/dashboardData.js'
 import {
   ApiError,
   createZone,
@@ -20,7 +21,12 @@ const DEFAULT_FILTERS = Object.freeze({
   isActive: '',
 })
 
-function ZoneConfigurationPage({ onDirtyChange, userRole = 'SAFETY_OFFICER', liveMode = false }) {
+function ZoneConfigurationPage({
+  onDirtyChange,
+  userRole = 'SAFETY_OFFICER',
+  liveMode = false,
+  demoMode = false,
+}) {
   const canManageZones = userRole === 'ADMIN' || userRole === 'SAFETY_OFFICER'
   const [view, setView] = useState('list') // list | create | edit
   const [editingZone, setEditingZone] = useState(null)
@@ -171,8 +177,15 @@ function ZoneConfigurationPage({ onDirtyChange, userRole = 'SAFETY_OFFICER', liv
     }
   }
 
-  const hasPrev = offset > 0
-  const hasNext = offset + PAGE_SIZE < total
+  const hasActiveFilters = Boolean(
+    filters.search || filters.zoneType || filters.criticality || filters.isActive,
+  )
+  const useDemoZones =
+    demoMode && status === 'ready' && total === 0 && !hasActiveFilters
+  const displayedZones = useDemoZones ? demoZones : zones
+  const displayedTotal = useDemoZones ? demoZones.length : total
+  const hasPrev = !useDemoZones && offset > 0
+  const hasNext = !useDemoZones && offset + PAGE_SIZE < total
 
   return (
     <div className="zone-config-page">
@@ -269,7 +282,12 @@ function ZoneConfigurationPage({ onDirtyChange, userRole = 'SAFETY_OFFICER', liv
         />
       ) : (
         <>
-          <ZoneSummaryCards status={status} total={total} zones={zones} />
+          <ZoneSummaryCards
+            isDemo={useDemoZones}
+            status={status}
+            total={displayedTotal}
+            zones={displayedZones}
+          />
           <ZoneFiltersToolbar
             apiConnected={liveMode}
             filters={filters}
@@ -285,10 +303,11 @@ function ZoneConfigurationPage({ onDirtyChange, userRole = 'SAFETY_OFFICER', liv
           <ZoneTable
             canManage={canManageZones}
             deactivatingId={deactivatingId}
-            onDeactivateZone={liveMode ? handleDeactivateZone : undefined}
-            onEditZone={handleOpenEdit}
+            isDemo={useDemoZones}
+            onDeactivateZone={liveMode && !useDemoZones ? handleDeactivateZone : undefined}
+            onEditZone={useDemoZones ? undefined : handleOpenEdit}
             status={status}
-            zones={zones}
+            zones={displayedZones}
           />
           {liveMode && total > PAGE_SIZE && (
             <div className="incident-pagination" style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '12px' }}>
