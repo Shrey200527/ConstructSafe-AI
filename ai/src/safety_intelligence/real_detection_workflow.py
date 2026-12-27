@@ -43,6 +43,10 @@ def evaluate_coverage(
     active_zones: Sequence[Zone],
     behavior_observations_supplied: bool,
     tracking_available: bool,
+    sampling_verified: bool = True,
+    sampling_reason: str = "Sampling metadata was not validated.",
+    behavior_coverage_verified: bool = True,
+    behavior_coverage_reason: str = "Pose/behaviour observations do not cover every processed frame.",
 ) -> dict[str, Any]:
     """Evaluate PPE, restricted-zone, and behaviour coverage independently.
 
@@ -54,8 +58,14 @@ def evaluate_coverage(
     helmet_unknown = int(ppe_summary.get("helmet_unknown", 0))
     vest_unknown = int(ppe_summary.get("vest_unknown", 0))
 
+    # Sampling integrity is a prerequisite for every dimension. A valid subset of
+    # frames is not evidence that the configured video-processing scope was covered.
+    if not sampling_verified:
+        ppe_status = "INSUFFICIENT_COVERAGE"
+        ppe_reason = sampling_reason
+        ppe_verified = False
     # 1. PPE coverage: requires frames, person observations, AND no unverified unknown gap.
-    if frame_count <= 0:
+    elif frame_count <= 0:
         ppe_status = "INSUFFICIENT_COVERAGE"
         ppe_reason = "No frames were processed."
         ppe_verified = False
@@ -87,6 +97,10 @@ def evaluate_coverage(
         zone_status = "INSUFFICIENT_COVERAGE"
         zone_reason = "No active zones with valid polygon geometry are configured."
         zone_verified = False
+    elif not sampling_verified:
+        zone_status = "INSUFFICIENT_COVERAGE"
+        zone_reason = sampling_reason
+        zone_verified = False
     elif frame_count <= 0 or people_observed <= 0:
         zone_status = "INSUFFICIENT_COVERAGE"
         zone_reason = "No spatial person observations are available for zone evaluation."
@@ -97,13 +111,14 @@ def evaluate_coverage(
         zone_verified = True
 
     # 3. Behaviour coverage: requires explicit pose/behaviour observations; never inferred from PPE.
-    if behavior_observations_supplied:
+    if behavior_observations_supplied and behavior_coverage_verified and sampling_verified:
         behavior_status = "VERIFIED"
-        behavior_reason = "Pose/behaviour observations were supplied."
+        behavior_reason = "Pose/behaviour observations cover every processed frame."
         behavior_verified = True
     else:
-        behavior_status = "NOT_AVAILABLE"
+        behavior_status = "INSUFFICIENT_COVERAGE" if behavior_observations_supplied else "NOT_AVAILABLE"
         behavior_reason = (
+            behavior_coverage_reason if behavior_observations_supplied else
             "Pose/behaviour observations were not supplied; behaviour is never inferred from PPE detections."
         )
         behavior_verified = False
@@ -130,6 +145,8 @@ def evaluate_coverage(
                 "status": ppe_status,
                 "reason": ppe_reason,
                 "frames_processed": frame_count,
+                "sampling_verified": sampling_verified,
+                "sampling_reason": sampling_reason,
                 "people_observed": people_observed,
                 "helmet_present": int(ppe_summary.get("helmet_present", 0)),
                 "helmet_unknown": helmet_unknown,
@@ -142,11 +159,13 @@ def evaluate_coverage(
                 "reason": zone_reason,
                 "active_zone_count": len(active_zones),
                 "valid_zone_count": valid_zone_count,
+                "sampling_verified": sampling_verified,
             },
             "behavior": {
                 "verified": behavior_verified,
                 "status": behavior_status,
                 "reason": behavior_reason,
+                "frame_coverage_verified": behavior_coverage_verified,
             },
         },
     }
@@ -251,12 +270,66 @@ def process_detection_export(
     }
 
     behavior_supplied = any(behavior_by_frame.values())
+    # V1 exports declare the complete decode/sampling contract. Verify the
+    # exported frame sequence against that contract before trusting any coverage.
+    metadata = export.get("video_metadata")
+    sampling_verified = False
+    sampling_reason = "Video sampling metadata is unavailable; expected coverage cannot be established."
+    if isinstance(metadata, Mapping):
+        decoded = metadata.get("decoded_frames")
+        stride = metadata.get("frame_stride")
+        declared_sampled = metadata.get("sampled_frames")
+        if (
+            isinstance(decoded, int) and not isinstance(decoded, bool) and decoded > 0
+            and isinstance(stride, int) and not isinstance(stride, bool) and stride > 0
+            and isinstance(declared_sampled, int) and not isinstance(declared_sampled, bool)
+            and declared_sampled > 0
+        ):
+            expected_indices = list(range(0, decoded, stride))
+            actual_indices = [frame["frame_index"] for frame in export["frames"]]
+            if declared_sampled != len(expected_indices):
+                sampling_reason = (
+                    f"Declared sampled_frames ({declared_sampled}) does not match the "
+                    f"expected count ({len(expected_indices)}) from decoded_frames/frame_stride."
+                )
+            elif len(actual_indices) != declared_sampled:
+                sampling_reason = (
+                    f"Actual exported frame count ({len(actual_indices)}) does not match "
+                    f"declared sampled_frames ({declared_sampled})."
+                )
+            elif actual_indices != expected_indices:
+                sampling_reason = (
+                    "Exported frame indices do not match the configured frame_stride "
+                    "across the decoded video."
+                )
+            else:
+                sampling_verified = True
+                sampling_reason = "Exported frames match decoded_frames, frame_stride and sampled_frames."
+        else:
+            sampling_reason = "decoded_frames, frame_stride and sampled_frames must be positive integers."
+
+    processed_frame_indices = {frame["frame_index"] for frame in export["frames"]}
+    supplied_behavior_frame_indices = set(behavior_by_frame.keys())
+    behavior_coverage_verified = (
+        bool(processed_frame_indices)
+        and processed_frame_indices.issubset(supplied_behavior_frame_indices)
+        and all(bool(behavior_by_frame.get(index)) for index in processed_frame_indices)
+    )
+    behavior_coverage_reason = (
+        "Pose/behaviour observations are missing or empty for one or more processed frames."
+        if not behavior_coverage_verified
+        else "Pose/behaviour input contains an entry for every processed frame."
+    )
     coverage_details = evaluate_coverage(
         frame_count=len(frame_reports),
         ppe_summary=summary,
         active_zones=active_zones,
         behavior_observations_supplied=behavior_supplied,
         tracking_available=tracked_people_seen,
+        sampling_verified=sampling_verified,
+        sampling_reason=sampling_reason,
+        behavior_coverage_verified=behavior_coverage_verified,
+        behavior_coverage_reason=behavior_coverage_reason,
     )
     overall_coverage_verified = coverage_details["coverage_verified"]
 
