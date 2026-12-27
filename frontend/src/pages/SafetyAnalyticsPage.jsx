@@ -110,6 +110,9 @@ function SafetyAnalyticsPage({
     liveState.status === 'ready'
     && (
       (liveState.summary?.confirmed_incident_count ?? 0) > 0
+      || (liveState.summary?.assessment_count ?? 0) > 0
+      || (liveState.coverage?.total_jobs ?? 0) > 0
+      || (liveState.zoneOptions?.length ?? 0) > 0
       || Number.isFinite(liveState.summary?.latest_safety_score)
       || Number.isFinite(liveState.summary?.average_verified_safety_score)
       || (liveState.coverage?.verified_score_count ?? 0) > 0
@@ -127,7 +130,7 @@ function SafetyAnalyticsPage({
   const effectiveConnected = liveMode || apiConnected
 
   const chipLabel = useDemoDataset
-    ? 'ACTIVE'
+    ? 'DEMO DATA'
     : effectiveStatus === 'loading'
       ? 'LOADING'
       : effectiveStatus === 'error'
@@ -138,6 +141,19 @@ function SafetyAnalyticsPage({
 
   return (
     <div className="analytics-page">
+      {useDemoDataset && (
+        <div className="demo-notice demo-notice-loading" role="note">
+          <span className="demo-notice-icon">
+            <Icon name="warning" size={18} />
+          </span>
+          <div>
+            <strong>DEMO / SAMPLE DATA</strong>
+            <span>
+              Showing clearly labelled illustrative sample analytics because Demo Mode is enabled and no verified backend records exist yet.
+            </span>
+          </div>
+        </div>
+      )}
       {!useDemoDataset && (
         <div className="demo-notice demo-notice-loading" role="note">
           <span className="demo-notice-icon">
@@ -234,14 +250,14 @@ function SafetyAnalyticsPage({
         >
           <div className="panel-heading">
             <div>
-              <span className="section-kicker">PPE MONITORING</span>
+              <span className="section-kicker">DEMO / SAMPLE DATA</span>
               <h2 id="ppe-observations-title">PPE observation summary</h2>
               <p className="panel-description">
                 Frame-level helmet and safety-vest observations aggregated across
                 analyzed site footage.
               </p>
             </div>
-            <span className="demo-chip">ACTIVE</span>
+            <span className="demo-chip demo-chip-loading">DEMO DATA</span>
           </div>
           <dl className="selected-video-metadata">
             <div>

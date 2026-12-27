@@ -215,6 +215,7 @@ def _persist_results_atomically(
         "behavior_analysis_status": workflow_output.get(
             "behavior_analysis_status"
         ),
+        "coverage_details": workflow_output.get("coverage_details"),
         "ppe_observation_summary": workflow_output.get(
             "ppe_observation_summary"
         ),
@@ -281,14 +282,14 @@ def _persist_results_atomically(
         # Shared persistence: incidents (event_key dedup), safety score,
         # risk assessments and job completion — same service the
         # POST /jobs/{id}/results endpoint uses.
-        # Coverage is intentionally unverified in V1 real_detection_workflow.
+        # Coverage is determined independently per dimension by real_detection_workflow.evaluate_coverage.
         persist_finalized_results(
             db,
             job=job,
             incidents=assessment["incidents"],
             safety_score=assessment["safety_score"],
             risk_assessments=assessment["risk_assessments"],
-            coverage_verified=False,
+            coverage_verified=bool(workflow_output.get("coverage_verified", False)),
             frames_processed=len(frames),
             model_name=model_meta.get("name"),
             model_version=model_meta.get("version"),

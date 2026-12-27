@@ -305,6 +305,28 @@ function VideoResultsCard({
               </div>
             </dl>
 
+            {metadata.coverage_details?.dimensions && (
+              <div>
+                <p>
+                  <strong>Independent coverage dimensions</strong>
+                </p>
+                <dl className="selected-video-metadata">
+                  <div>
+                    <dt>PPE coverage</dt>
+                    <dd>{metadata.coverage_details.dimensions.ppe?.status ?? 'INSUFFICIENT_COVERAGE'}</dd>
+                  </div>
+                  <div>
+                    <dt>Zone coverage</dt>
+                    <dd>{metadata.coverage_details.dimensions.zone?.status ?? 'INSUFFICIENT_COVERAGE'}</dd>
+                  </div>
+                  <div>
+                    <dt>Behaviour coverage</dt>
+                    <dd>{metadata.coverage_details.dimensions.behavior?.status ?? 'NOT_AVAILABLE'}</dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
             {metadata.ppe_observation_summary && (
               <div>
                 <p>
@@ -384,6 +406,11 @@ function VideoAnalysisPage({
 
   const pollFailures = useRef(0)
   const activeSessionRef = useRef(0)
+  const onJobCompletedRef = useRef(onJobCompleted)
+
+  useEffect(() => {
+    onJobCompletedRef.current = onJobCompleted
+  }, [onJobCompleted])
 
   useEffect(() => {
     let cancelled = false
@@ -541,7 +568,7 @@ function VideoAnalysisPage({
       return undefined
     }
 
-    onJobCompleted?.()
+    onJobCompletedRef.current?.()
 
     let cancelled = false
     const sessionId = activeSessionRef.current
@@ -584,7 +611,7 @@ function VideoAnalysisPage({
     return () => {
       cancelled = true
     }
-  }, [job?.status, upload?.video_id, onJobCompleted])
+  }, [job?.status, upload?.video_id])
 
   const connectionLabel =
     healthChecking || backendReachable === null
@@ -688,9 +715,14 @@ function VideoAnalysisPage({
                   <Icon name="video" size={20} />
                 </span>
                 <div>
-                  <span className="section-kicker">RECENT ACTIVITY</span>
+                  <span className="section-kicker">
+                    {historyState.items.length > 0 ? 'RECENT ACTIVITY' : 'DEMO / SAMPLE DATA'}
+                  </span>
                   <h2 id="recent-video-history-title">Processing history</h2>
                 </div>
+                {historyState.items.length === 0 && (
+                  <span className="demo-chip demo-chip-loading">DEMO DATA</span>
+                )}
               </div>
 
               {historyState.items.length > 0 ? (
@@ -742,8 +774,9 @@ function VideoAnalysisPage({
               ) : (
                 <>
                   <p className="video-workflow-description">
-                    Recently processed construction site footage and frame-level PPE
-                    observation summaries.
+                    Illustrative sample records (not AI-verified). Uploading a real
+                    video runs the live backend pipeline and switches this section
+                    to persisted processing results.
                   </p>
 
                   <div className="video-results-incident-list">
@@ -751,15 +784,15 @@ function VideoAnalysisPage({
                       <article className="video-results-incident" key={sample.job_id}>
                         <div className="video-workflow-card-heading">
                           <strong>{sample.source_filename}</strong>
-                          <span>{sample.status}</span>
+                          <span>DEMO · {sample.status}</span>
                         </div>
                         <dl className="selected-video-metadata">
                           <div>
-                            <dt>Job ID</dt>
+                            <dt>Job ID (sample)</dt>
                             <dd><code>{sample.job_id}</code></dd>
                           </div>
                           <div>
-                            <dt>Frames</dt>
+                            <dt>Frames (sample)</dt>
                             <dd>{sample.frames_processed}</dd>
                           </div>
                           <div>
@@ -775,11 +808,11 @@ function VideoAnalysisPage({
                             <dd>{sample.ppe_observation_summary.vest_present}</dd>
                           </div>
                           <div>
-                            <dt>Incidents</dt>
+                            <dt>Incidents (sample)</dt>
                             <dd>{sample.confirmed_incident_count}</dd>
                           </div>
                           <div>
-                            <dt>Safety score</dt>
+                            <dt>Safety score (illustrative)</dt>
                             <dd>{sample.safety_score}</dd>
                           </div>
                         </dl>
@@ -787,7 +820,9 @@ function VideoAnalysisPage({
                     ))}
                   </div>
                   <p className="table-footnote">
-                    PPE counts represent frame-level observations across analyzed frames.
+                    DEMO / SAMPLE DATA — PPE counts are frame-level illustrative observations,
+                    not AI-verified or unique worker counts. Sample job IDs are read-only and
+                    never call backend endpoints.
                   </p>
                 </>
               )}

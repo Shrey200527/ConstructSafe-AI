@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -276,5 +277,98 @@ describe('VideoAnalysisPage user journeys', () => {
     expect(screen.queryByText('Loading incident records…')).not.toBeInTheDocument()
     const videoDt = screen.getByText('Video', { selector: 'dt' })
     expect(videoDt.nextElementSibling).toHaveTextContent('error_case.mp4')
+  })
+
+  it('fetches video details and incidents exactly once even when parent passes inline onJobCompleted', async () => {
+    const user = userEvent.setup()
+    let detailsCalls = 0
+    let incidentsCalls = 0
+    const onCompletedSpy = vi.fn()
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/videos') && init?.method === 'POST') {
+        return {
+          ok: true,
+          json: async () => ({
+            video_id: '765a9854-3ebf-4f42-b45d-d6f0a43958ec',
+            job_id: '95589aff-401b-4982-8b0d-8767f1396349',
+            source_filename: 'testing_video_1.mp4',
+            status: 'QUEUED',
+          }),
+        }
+      }
+      if (url.includes('/api/v1/jobs/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            job_id: '95589aff-401b-4982-8b0d-8767f1396349',
+            status: 'COMPLETED',
+            stage: 'COMPLETED',
+            progress_pct: 100,
+            frames_processed: 128,
+            coverage_verified: false,
+            analysis_metadata: {
+              tracking_available: true,
+              behavior_analysis_status: 'NOT_AVAILABLE',
+              coverage_details: {
+                dimensions: {
+                  ppe: { status: 'INSUFFICIENT_COVERAGE' },
+                  zone: { status: 'INSUFFICIENT_COVERAGE' },
+                  behavior: { status: 'NOT_AVAILABLE' },
+                },
+              },
+            },
+          }),
+        }
+      }
+      if (url.includes('/api/v1/videos/765a9854-3ebf-4f42-b45d-d6f0a43958ec')) {
+        detailsCalls += 1
+        return {
+          ok: true,
+          json: async () => ({
+            video_id: '765a9854-3ebf-4f42-b45d-d6f0a43958ec',
+            source_filename: 'testing_video_1.mp4',
+            summary: {
+              confirmed_incident_count: 0,
+              safety_score: { score: null, status: 'INSUFFICIENT_COVERAGE' },
+              risk_status: 'INSUFFICIENT_DATA',
+            },
+          }),
+        }
+      }
+      if (url.includes('/api/v1/incidents')) {
+        incidentsCalls += 1
+        return { ok: true, json: async () => ({ items: [], total: 0 }) }
+      }
+      return { ok: true, json: async () => ({ items: [], total: 0 }) }
+    })
+
+    function Wrapper() {
+      const [, setTick] = useState(0)
+      return (
+        <VideoAnalysisPage
+          backendReachable
+          onJobCompleted={() => {
+            onCompletedSpy()
+            setTick((t) => t + 1)
+          }}
+        />
+      )
+    }
+
+    const { container } = render(<Wrapper />)
+    const input = container.querySelector('input[type="file"]')
+    fireEvent.change(input, {
+      target: { files: [new File(['abc'], 'testing_video_1.mp4', { type: 'video/mp4' })] },
+    })
+    await user.click(screen.getByRole('button', { name: 'Upload video' }))
+
+    expect(
+      await screen.findByText('No confirmed incident records were returned for this video.'),
+    ).toBeInTheDocument()
+    expect(onCompletedSpy).toHaveBeenCalledTimes(1)
+    expect(detailsCalls).toBe(1)
+    expect(incidentsCalls).toBe(1)
   })
 })

@@ -59,7 +59,7 @@ function ReportHistoryTable({
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
   const chipLabel = isDemo
-    ? 'ACTIVE'
+    ? 'DEMO DATA'
     : isLoading
       ? 'LOADING'
       : status === 'error'
@@ -82,7 +82,7 @@ function ReportHistoryTable({
             Generated safety reports and export records
           </p>
         </div>
-        <span className={`demo-chip${isLoading || (!isReady && !isDemo) ? ' demo-chip-loading' : ''}`}>
+        <span className={`demo-chip${isDemo || isLoading || !isReady ? ' demo-chip-loading' : ''}`}>
           {chipLabel}
         </span>
       </div>

@@ -44,8 +44,8 @@ function IncidentList({
                 : 'Recent safety incidents and review status'}
           </p>
         </div>
-        <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
-          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'ACTIVE'}
+        <span className={`demo-chip${isLoading || !isLive ? ' demo-chip-loading' : ''}`}>
+          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO DATA'}
         </span>
       </div>
 
@@ -210,7 +210,7 @@ function IncidentList({
           ? 'Requesting confirmed incidents from GET /api/v1/incidents'
           : isLive
             ? 'Confirmed incidents retrieved from GET /api/v1/incidents'
-            : 'Safety incident review queue'}
+            : 'DEMO / SAMPLE DATA — illustrative records (not AI-verified)'}
       </p>
     </section>
   )

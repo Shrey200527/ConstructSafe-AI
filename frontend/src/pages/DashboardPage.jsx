@@ -5,6 +5,11 @@ import SafetyTrendChart from '../components/dashboard/SafetyTrendChart.jsx'
 import SeverityDistribution from '../components/dashboard/SeverityDistribution.jsx'
 import VideoAnalysisOverview from '../components/dashboard/VideoAnalysisOverview.jsx'
 import {
+  demoProcessedVideos,
+  demoZones,
+  getDemoDashboardData,
+} from '../services/dashboardData.js'
+import {
   getAnalyticsSummary,
   getAnalyticsTrends,
   getIncident,
@@ -35,7 +40,7 @@ function getDateRangeParams(days) {
   }
 }
 
-function DashboardPage({ onNavigate, refreshKey = 0 }) {
+function DashboardPage({ onNavigate, refreshKey = 0, demoMode = false }) {
   const [rangeDays, setRangeDays] = useState(30)
   const [live, setLive] = useState({ mode: 'loading', items: [], total: 0, error: '' })
   const [videosState, setVideosState] = useState({ status: 'loading', items: [], total: 0 })
@@ -139,10 +144,35 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
   const isLoading = live.mode === 'loading'
   const isLive = live.mode === 'live'
   const isError = live.mode === 'error'
-  const incidents = useMemo(() => (isLive ? live.items : []), [isLive, live.items])
+  const hasVerifiedScore =
+    analyticsSummary?.average_verified_safety_score !== null
+    && analyticsSummary?.average_verified_safety_score !== undefined
+    && Number.isFinite(Number(analyticsSummary.average_verified_safety_score))
+  const hasPersistedRecords =
+    live.total > 0
+    || videosState.total > 0
+    || (zonesTotal ?? 0) > 0
+    || hasVerifiedScore
+  const useDemoDataset =
+    demoMode
+    && isLive
+    && videosState.status === 'ready'
+    && !hasPersistedRecords
+
+  const demoData = useMemo(() => getDemoDashboardData(rangeDays), [rangeDays])
+  const incidents = useMemo(
+    () => (useDemoDataset ? demoData.incidents : isLive ? live.items : []),
+    [useDemoDataset, demoData.incidents, isLive, live.items],
+  )
   const severityDistribution = useMemo(
-    () => (isLive ? buildSeverityDistribution(live.items) : buildSeverityDistribution([])),
-    [isLive, live.items],
+    () => (
+      useDemoDataset
+        ? demoData.severityDistribution
+        : isLive
+          ? buildSeverityDistribution(live.items)
+          : buildSeverityDistribution([])
+    ),
+    [useDemoDataset, demoData.severityDistribution, isLive, live.items],
   )
 
   const jobCounts = useMemo(() => {
@@ -206,10 +236,40 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
   }
 
   const metrics = useMemo(() => {
-    const hasVerifiedScore =
-      analyticsSummary?.average_verified_safety_score !== null
-      && analyticsSummary?.average_verified_safety_score !== undefined
-      && Number.isFinite(Number(analyticsSummary.average_verified_safety_score))
+    if (useDemoDataset) {
+      return [
+        {
+          label: 'Uploaded videos',
+          value: String(demoProcessedVideos.length),
+          context: `DEMO · ${demoProcessedVideos.length} completed · 0 processing · 0 failed`,
+          icon: 'video',
+          tone: 'blue',
+        },
+        {
+          label: 'Confirmed incidents',
+          value: String(demoData.incidents.length),
+          context: `DEMO · past ${rangeDays} days (illustrative)`,
+          icon: 'incidents',
+          tone: 'orange',
+        },
+        {
+          label: 'Safety score',
+          value: demoData.trend.length
+            ? (demoData.trend.reduce((s, p) => s + p.compliance, 0) / demoData.trend.length).toFixed(1)
+            : 'Withheld',
+          context: 'DEMO · illustrative average (not AI-verified)',
+          icon: 'shield',
+          tone: 'green',
+        },
+        {
+          label: 'Configured zones',
+          value: String(demoZones.length),
+          context: `DEMO · ${demoZones.filter((z) => z.is_active).length} active sample zones`,
+          icon: 'zones',
+          tone: 'slate',
+        },
+      ]
+    }
     const scoreVal = hasVerifiedScore
       ? Number(analyticsSummary.average_verified_safety_score).toFixed(1)
       : 'Withheld'
@@ -267,7 +327,7 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
         tone: 'slate',
       },
     ]
-  }, [analyticsSummary, isError, isLive, isLoading, jobCounts, live.total, videosState, zonesTotal])
+  }, [analyticsSummary, demoData, hasVerifiedScore, isError, isLive, isLoading, jobCounts, live.total, rangeDays, useDemoDataset, videosState, zonesTotal])
 
   const liveTrendData = useMemo(() => {
     const series = analyticsTrends?.safety_score_series
@@ -279,15 +339,16 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
       .map((point) => ({ date: point.bucket, compliance: point.value }))
   }, [analyticsTrends])
 
-  const trendMode = liveTrendData.length > 0 ? 'live' : 'unavailable'
-  const recentJobs = videosState.items.slice(0, 6)
+  const trendMode = liveTrendData.length > 0 ? 'live' : useDemoDataset ? 'demo' : 'unavailable'
+  const trendData = liveTrendData.length > 0 ? liveTrendData : useDemoDataset ? demoData.trend : []
+  const recentJobs = useDemoDataset ? [] : videosState.items.slice(0, 6)
 
   return (
     <div className="dashboard-page">
-      {(isLoading || isError) && (
+      {(isLoading || isError || useDemoDataset) && (
         <div
-          className={`demo-notice${isLoading ? ' demo-notice-loading' : ''}`}
-          role={isError ? 'alert' : 'status'}
+          className={`demo-notice${isLoading || useDemoDataset ? ' demo-notice-loading' : ''}`}
+          role={isError ? 'alert' : isLoading ? 'status' : 'note'}
           aria-live={isLoading ? 'polite' : undefined}
         >
           <span className="demo-notice-icon">
@@ -295,12 +356,18 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
           </span>
           <div>
             <strong>
-              {isLoading ? 'Loading incident data' : 'Backend data unavailable'}
+              {isLoading
+                ? 'Loading incident data'
+                : useDemoDataset
+                  ? 'DEMO / SAMPLE DATA'
+                  : 'Backend data unavailable'}
             </strong>
             <span>
               {isLoading
                 ? 'Requesting persisted records from the backend API.'
-                : live.error || 'Could not load persisted records from the backend API.'}
+                : useDemoDataset
+                  ? 'Showing clearly labelled illustrative sample data because Demo Mode is enabled and no persisted records exist yet. Uploading a real video switches automatically to live backend records.'
+                  : live.error || 'Could not load persisted records from the backend API.'}
             </span>
           </div>
           {isError && (
@@ -355,29 +422,31 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
       </section>
 
       <div className="dashboard-visualizations">
-        <SafetyTrendChart data={liveTrendData} mode={trendMode} rangeDays={rangeDays} />
+        <SafetyTrendChart data={trendData} mode={trendMode} rangeDays={rangeDays} />
         <SeverityDistribution
           distribution={severityDistribution}
-          mode={live.mode}
+          mode={useDemoDataset ? 'demo' : live.mode}
           total={incidents.length}
         />
       </div>
 
       <section className="panel operations-panel" aria-labelledby="recent-jobs-title">
-        <div className="panel-heading">
+          <div className="panel-heading">
           <div>
-            <span className="section-kicker">PROCESSING PIPELINE</span>
+            <span className="section-kicker">{useDemoDataset ? 'DEMO / SAMPLE PROCESSING' : 'PROCESSING PIPELINE'}</span>
             <h2 id="recent-jobs-title">Recent processing jobs</h2>
             <p className="panel-description">
-              {videosState.status === 'ready'
-                ? `${videosState.total} uploaded video${videosState.total === 1 ? '' : 's'} · ${jobCounts.completed} completed · ${jobCounts.processing} processing · ${jobCounts.failed} failed`
-                : videosState.status === 'loading'
-                  ? 'Loading processing jobs from the backend API…'
-                  : 'Unable to load processing jobs from the backend API.'}
+              {useDemoDataset
+                ? `${demoProcessedVideos.length} illustrative sample videos (read-only DEMO records)`
+                : videosState.status === 'ready'
+                  ? `${videosState.total} uploaded video${videosState.total === 1 ? '' : 's'} · ${jobCounts.completed} completed · ${jobCounts.processing} processing · ${jobCounts.failed} failed`
+                  : videosState.status === 'loading'
+                    ? 'Loading processing jobs from the backend API…'
+                    : 'Unable to load processing jobs from the backend API.'}
             </p>
           </div>
-          <span className={`demo-chip${videosState.status !== 'ready' ? ' demo-chip-loading' : ''}`}>
-            {videosState.status === 'ready' ? 'LIVE' : videosState.status === 'loading' ? 'LOADING' : 'ERROR'}
+          <span className={`demo-chip${useDemoDataset || videosState.status !== 'ready' ? ' demo-chip-loading' : ''}`}>
+            {useDemoDataset ? 'DEMO DATA' : videosState.status === 'ready' ? 'LIVE' : videosState.status === 'loading' ? 'LOADING' : 'ERROR'}
           </span>
         </div>
 
@@ -401,14 +470,27 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
                   </td>
                 </tr>
               )}
-              {videosState.status === 'ready' && recentJobs.length === 0 && (
+              {!useDemoDataset && videosState.status === 'ready' && recentJobs.length === 0 && (
                 <tr>
                   <td className="incident-location" colSpan={6}>
                     No videos have been uploaded yet.
                   </td>
                 </tr>
               )}
-              {videosState.status === 'ready' && recentJobs.map((video) => (
+              {useDemoDataset && demoProcessedVideos.map((sample) => (
+                <tr key={sample.job_id}>
+                  <td>
+                    <span className="incident-event">{sample.source_filename}</span>
+                    <span className="incident-id">{sample.job_id}</span>
+                  </td>
+                  <td className="incident-location">{sample.site_name}</td>
+                  <td className="incident-location">DEMO · {sample.status}</td>
+                  <td className="incident-location">100%</td>
+                  <td className="incident-location">{sample.confirmed_incident_count}</td>
+                  <td className="incident-location">Illustrative</td>
+                </tr>
+              ))}
+              {!useDemoDataset && videosState.status === 'ready' && recentJobs.map((video) => (
                 <tr key={video.video_id}>
                   <td>
                     <span className="incident-event">{video.source_filename}</span>
@@ -443,9 +525,9 @@ function DashboardPage({ onNavigate, refreshKey = 0 }) {
           detailError={detailError}
           detailLoading={detailLoading}
           incidents={incidents}
-          mode={live.mode}
+          mode={useDemoDataset ? 'demo' : live.mode}
           onRetryDetail={handleRetryIncidentDetail}
-          onSelectIncident={isLive ? handleSelectIncident : undefined}
+          onSelectIncident={!useDemoDataset && isLive ? handleSelectIncident : undefined}
           selectedIncident={selectedIncident}
         />
         <VideoAnalysisOverview

@@ -54,6 +54,10 @@ function App({ demoMode = ENV_DEMO_MODE }) {
     setActivePage(nextPage)
   }, [activePage, currentUser?.role, isZoneFormDirty])
 
+  const handleJobCompleted = useCallback(() => {
+    setOverviewRefreshKey((k) => k + 1)
+  }, [])
+
   const handleLoginSuccess = useCallback((token, user) => {
     setAccessToken(token)
     setCurrentUser(user)
@@ -179,32 +183,32 @@ function App({ demoMode = ENV_DEMO_MODE }) {
         <main className="page-content" id="main-content" tabIndex={-1}>
           {activePage === 'Overview' ? (
             <DashboardPage
-              demoMode={false}
+              demoMode={demoMode}
               onNavigate={handleNavigate}
               refreshKey={overviewRefreshKey}
             />
           ) : activePage === 'Video Analysis' ? (
             <VideoAnalysisPage
               backendReachable={backendReachable}
-              demoMode={false}
+              demoMode={demoMode}
               healthChecking={healthChecking}
-              onJobCompleted={() => setOverviewRefreshKey((k) => k + 1)}
+              onJobCompleted={handleJobCompleted}
               onRetryConnection={runHealthCheck}
               userRole={currentUser.role}
             />
           ) : activePage === 'Incident Center' ? (
-            <IncidentCenterPage demoMode={false} />
+            <IncidentCenterPage demoMode={demoMode} />
           ) : activePage === 'Zone Configuration' ? (
             <ZoneConfigurationPage
-              demoMode={false}
+              demoMode={demoMode}
               liveMode
               onDirtyChange={setIsZoneFormDirty}
               userRole={currentUser.role}
             />
           ) : activePage === 'Safety Analytics' ? (
-            <SafetyAnalyticsPage demoMode={false} liveMode />
+            <SafetyAnalyticsPage demoMode={demoMode} liveMode />
           ) : activePage === 'Reports' ? (
-            <ReportsPage demoMode={false} liveMode userRole={currentUser.role} />
+            <ReportsPage demoMode={demoMode} liveMode userRole={currentUser.role} />
           ) : activePage === 'Users' && currentUser.role === 'ADMIN' ? (
             <UsersPage currentUser={currentUser} />
           ) : activePage === 'Settings' ? (

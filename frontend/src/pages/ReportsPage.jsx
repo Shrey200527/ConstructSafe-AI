@@ -138,7 +138,7 @@ function ReportsPage({
   const effectiveError = liveMode ? liveError : generateError
 
   const chipLabel = showDemoReports
-    ? 'ACTIVE'
+    ? 'DEMO DATA'
     : effectiveStatus === 'loading'
       ? 'LOADING'
       : effectiveStatus === 'error'
@@ -149,6 +149,19 @@ function ReportsPage({
 
   return (
     <div className="reports-page">
+      {showDemoReports && (
+        <div className="demo-notice demo-notice-loading" role="note">
+          <span className="demo-notice-icon">
+            <Icon name="warning" size={18} />
+          </span>
+          <div>
+            <strong>DEMO / SAMPLE DATA</strong>
+            <span>
+              Showing read-only illustrative report records because Demo Mode is enabled and no persisted reports exist yet.
+            </span>
+          </div>
+        </div>
+      )}
       {!showDemoReports && (
         <div className="demo-notice demo-notice-loading" role="note">
           <span className="demo-notice-icon">

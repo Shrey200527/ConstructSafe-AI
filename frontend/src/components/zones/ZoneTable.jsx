@@ -12,7 +12,7 @@ function ZoneTable({
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
   const chipLabel = isDemo
-    ? 'ACTIVE'
+    ? 'DEMO DATA'
     : isLoading
       ? 'LOADING'
       : status === 'error'
@@ -39,7 +39,7 @@ function ZoneTable({
                 : 'Zone records will appear here once backend endpoints are integrated.'}
           </p>
         </div>
-        <span className={`demo-chip${!isReady && !isDemo ? ' demo-chip-loading' : ''}`}>{chipLabel}</span>
+        <span className={`demo-chip${isDemo || !isReady ? ' demo-chip-loading' : ''}`}>{chipLabel}</span>
       </div>
 
       <div

@@ -235,8 +235,8 @@ function IncidentCenterPage({ demoMode = false }) {
             Browse and inspect confirmed safety incidents across monitored construction sites.
           </p>
         </div>
-        <span className="demo-chip">
-          {useDemoDataset ? 'ACTIVE' : 'LIVE API'}
+        <span className={`demo-chip${useDemoDataset ? ' demo-chip-loading' : ''}`}>
+          {useDemoDataset ? 'DEMO DATA' : 'LIVE API'}
         </span>
       </div>
 
@@ -376,7 +376,7 @@ function IncidentCenterPage({ demoMode = false }) {
         >
           <div className="panel-heading">
             <div>
-              <span className="section-kicker">READ-ONLY QUEUE</span>
+              <span className="section-kicker">{useDemoDataset ? 'DEMO / SAMPLE DATA' : 'READ-ONLY QUEUE'}</span>
               <h2 id="incident-center-table-title">Confirmed incidents</h2>
               <p className="panel-description">
                 {useDemoDataset
@@ -385,7 +385,7 @@ function IncidentCenterPage({ demoMode = false }) {
               </p>
             </div>
             <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
-              {isLoading ? 'LOADING' : isError ? 'ERROR' : useDemoDataset ? 'ACTIVE' : 'LIVE'}
+              {isLoading ? 'LOADING' : isError ? 'ERROR' : useDemoDataset ? 'DEMO DATA' : 'LIVE'}
             </span>
           </div>
 
@@ -535,6 +535,7 @@ function IncidentCenterPage({ demoMode = false }) {
         <IncidentDetailPanel
           detail={detailState.data}
           error={detailState.error}
+          isDemo={useDemoDataset}
           loading={detailState.loading}
           onClose={handleCloseDetail}
           onRetry={handleRetryDetail}

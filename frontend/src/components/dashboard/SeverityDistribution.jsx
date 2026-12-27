@@ -20,8 +20,8 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
                 : 'Incident breakdown by severity'}
           </p>
         </div>
-        <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
-          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'ACTIVE'}
+        <span className={`demo-chip${isLoading || !isLive ? ' demo-chip-loading' : ''}`}>
+          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO DATA'}
         </span>
       </div>
 
@@ -73,7 +73,7 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
           ? 'Waiting for GET /api/v1/incidents response…'
           : isLive
             ? 'Backend incident classifications · currently loaded records only'
-            : 'Severity classifications for the selected date range'}
+            : 'DEMO / SAMPLE DATA — illustrative severity breakdown'}
       </p>
     </section>
   )

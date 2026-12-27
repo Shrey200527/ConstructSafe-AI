@@ -32,21 +32,28 @@ function IncidentDetailPanel({
   error,
   onRetry,
   onClose,
+  isDemo = false,
 }) {
   if (!selectedIncident) {
     return (
       <aside className="panel incident-detail-panel" aria-labelledby="incident-detail-title">
         <div className="panel-heading">
           <div>
-            <span className="section-kicker">INCIDENT DETAILS</span>
+            <span className="section-kicker">
+              {isDemo ? 'DEMO / SAMPLE INCIDENT' : 'INCIDENT DETAILS'}
+            </span>
             <h2 id="incident-detail-title">Select an incident</h2>
             <p className="panel-description">
-              Choose a row from the table to inspect backend-recorded evidence and metadata.
+              {isDemo
+                ? 'Choose a DEMO row from the table to inspect illustrative sample details (not stored in the backend database).'
+                : 'Choose a row from the table to inspect backend-recorded evidence and metadata.'}
             </p>
           </div>
         </div>
         <p className="incident-detail-empty">
-          Incident records are read-only. Status editing, assignment, and notes are not yet available in the API.
+          {isDemo
+            ? 'DEMO records are read-only sample data and never call backend endpoints.'
+            : 'Incident records are read-only. Status editing, assignment, and notes are not yet available in the API.'}
         </p>
       </aside>
     )

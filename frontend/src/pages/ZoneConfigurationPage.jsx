@@ -189,16 +189,17 @@ function ZoneConfigurationPage({
 
   return (
     <div className="zone-config-page">
-      {!liveMode && (
+      {(!liveMode || useDemoZones) && (
         <div className="demo-notice demo-notice-loading" role="note">
           <span className="demo-notice-icon">
             <Icon name="warning" size={18} />
           </span>
           <div>
-            <strong>Awaiting backend integration</strong>
+            <strong>{useDemoZones ? 'DEMO / SAMPLE DATA' : 'Awaiting backend integration'}</strong>
             <span>
-              This workspace is ready for Zone API integration. No live zone records,
-              statistics, or persistence endpoints are connected yet.
+              {useDemoZones
+                ? 'Showing read-only illustrative sample zones because Demo Mode is enabled and no persisted zones exist yet.'
+                : 'This workspace is ready for Zone API integration. No live zone records, statistics, or persistence endpoints are connected yet.'}
             </span>
           </div>
         </div>

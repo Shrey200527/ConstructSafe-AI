@@ -64,8 +64,8 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
                 : 'No verified safety score trend available'}
           </p>
         </div>
-        <span className={`demo-chip${!isLive && !isDemo ? ' demo-chip-loading' : ''}`}>
-          {isLive ? 'LIVE' : isDemo ? 'TREND' : 'NO DATA'}
+        <span className={`demo-chip${!isLive ? ' demo-chip-loading' : ''}`}>
+          {isLive ? 'LIVE' : isDemo ? 'DEMO DATA' : 'NO DATA'}
         </span>
       </div>
 
@@ -143,7 +143,7 @@ function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
         </svg>
         <figcaption className="trend-legend">
           <span className="legend-line" aria-hidden="true" />
-          <span>{isLive ? 'LIVE · Verified safety score' : isDemo ? 'PPE compliance' : 'Unavailable'}</span>
+          <span>{isLive ? 'LIVE · Verified safety score' : isDemo ? 'DEMO · Illustrative trend' : 'Unavailable'}</span>
           <span className="trend-range">Past {rangeDays} days</span>
         </figcaption>
       </figure>

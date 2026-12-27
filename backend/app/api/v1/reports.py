@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ...core.auth import require_roles
+from ...core.auth import DemoPrincipal, require_roles
 from ...core.config import Settings, get_settings
 from ...core.errors import AppAPIError
 from ...db.base import utc_now
@@ -76,11 +76,12 @@ def generate_report(
     payload: ReportGenerateRequest,
     db: Annotated[Session, Depends(get_db)],
     app_settings: Annotated[Settings, Depends(get_settings)],
-    current_user: Annotated[User, Depends(require_roles("ADMIN", "SAFETY_OFFICER"))],
+    current_user: Annotated[User | DemoPrincipal, Depends(require_roles("ADMIN", "SAFETY_OFFICER"))],
 ) -> ReportResponse:
     """Generate a PDF or CSV report from real persisted records and store privately."""
     report_id = uuid4()
     storage_dir = app_settings.resolve_path(app_settings.report_storage_dir)
+    actor_user_id = None if isinstance(current_user, DemoPrincipal) else current_user.id
 
     try:
         data = collect_report_data(db, payload)
@@ -103,7 +104,7 @@ def generate_report(
             file_size_bytes=stored.file_size_bytes,
             record_count=data.record_count,
             coverage_status=data.coverage_status,
-            generated_by_user_id=current_user.id,
+            generated_by_user_id=actor_user_id,
             created_at=now,
             completed_at=now,
         )
@@ -131,7 +132,7 @@ def generate_report(
             record_count=0,
             coverage_status="NO_DATA",
             error_message="Report generation failed. Please retry or contact an administrator.",
-            generated_by_user_id=current_user.id,
+            generated_by_user_id=actor_user_id,
             completed_at=utc_now(),
         )
         try:
