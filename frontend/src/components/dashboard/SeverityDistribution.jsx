@@ -17,11 +17,11 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
               ? 'Loading backend severity mix…'
               : isLive
                 ? 'Backend severity mix for currently loaded incidents'
-                : 'DEMO incident sample by severity'}
+                : 'Incident breakdown by severity'}
           </p>
         </div>
-        <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
-          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO'}
+        <span className={`demo-chip${isLoading || !isLive ? ' demo-chip-loading' : ''}`}>
+          {isLoading ? 'LOADING' : isLive ? 'LIVE' : 'DEMO DATA'}
         </span>
       </div>
 
@@ -32,7 +32,7 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
             ? 'loading incidents from backend'
             : isLive
               ? 'currently loaded incidents'
-              : 'sample incidents in range'}
+              : 'incidents in range'}
         </span>
       </div>
 
@@ -54,7 +54,7 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
                   ? `${item.severity} severity: loading`
                   : isLive
                     ? `${item.severity} severity: ${item.count} of ${total} currently loaded backend incidents`
-                    : `${item.severity} severity: ${item.count} of ${total} DEMO incidents in the selected range`}
+                    : `${item.severity} severity: ${item.count} of ${total} incidents in the selected range`}
                 aria-valuemax="100"
                 aria-valuemin="0"
                 aria-valuenow={isLoading ? undefined : percentage}
@@ -73,7 +73,7 @@ function SeverityDistribution({ distribution, total, mode = 'demo' }) {
           ? 'Waiting for GET /api/v1/incidents response…'
           : isLive
             ? 'Backend incident classifications · currently loaded records only'
-            : 'Illustrative classifications only · not AI-verified'}
+            : 'DEMO / SAMPLE DATA — illustrative severity breakdown'}
       </p>
     </section>
   )

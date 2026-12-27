@@ -1,44 +1,46 @@
 import MetricCard from '../dashboard/MetricCard.jsx'
 
-function ZoneSummaryCards({ zones = [], total = null, status = 'unavailable' }) {
+function ZoneSummaryCards({ zones = [], total = null, status = 'unavailable', isDemo = false }) {
   const isReady = status === 'ready'
   const activeCount = isReady ? zones.filter((z) => z.is_active).length : null
   const inactiveCount = isReady ? zones.filter((z) => !z.is_active).length : null
   const criticalCount = isReady ? zones.filter((z) => z.criticality === 'CRITICAL').length : null
-  const contextLabel = isReady
-    ? 'Live backend count'
-    : status === 'loading'
-      ? 'Loading…'
-      : status === 'error'
-        ? 'Unavailable'
-        : 'Awaiting Zone API'
+  const contextLabel = isDemo
+    ? 'Configured zones'
+    : isReady
+      ? 'Live backend count'
+      : status === 'loading'
+        ? 'Loading…'
+        : status === 'error'
+          ? 'Unavailable'
+          : 'Awaiting Zone API'
 
   const cards = [
     {
       label: 'Total Zones',
       value: isReady && Number.isFinite(total) ? String(total) : '—',
-      context: isReady ? 'Configured records' : contextLabel,
+      context: isDemo ? 'Configured records' : isReady ? 'Configured records' : contextLabel,
       icon: 'zones',
       tone: 'slate',
     },
     {
       label: 'Active Zones',
       value: isReady ? String(activeCount) : '—',
-      context: isReady ? 'On current page' : contextLabel,
+      context: isDemo ? 'Currently monitored' : isReady ? 'On current page' : contextLabel,
       icon: 'shield',
       tone: 'green',
     },
     {
       label: 'Inactive Zones',
       value: isReady ? String(inactiveCount) : '—',
-      context: isReady ? 'On current page' : contextLabel,
+      context: isDemo ? 'Currently inactive' : isReady ? 'On current page' : contextLabel,
       icon: 'clock',
       tone: 'blue',
     },
     {
       label: 'Critical Zones',
       value: isReady ? String(criticalCount) : '—',
-      context: isReady ? 'On current page' : contextLabel,
+      context: isDemo ? 'High-priority areas' : isReady ? 'On current page' : contextLabel,
       icon: 'warning',
       tone: 'orange',
     },

@@ -21,11 +21,6 @@ function Topbar({
         <span className="topbar-page">{pageTitle}</span>
       </div>
       <div className="topbar-actions">
-        {demoMode && (
-          <span className="role-badge" role="status">
-            DEMO MODE
-          </span>
-        )}
         <div className="environment-badge" role="status" aria-live="polite">
           <span
             className={`environment-dot${backendStatus === 'connected' ? ' is-connected' : backendStatus === 'unavailable' ? ' is-unavailable' : ''}`}

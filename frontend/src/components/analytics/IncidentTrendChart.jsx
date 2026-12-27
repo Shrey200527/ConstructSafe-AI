@@ -41,6 +41,7 @@ function IncidentTrendChart({
   safetyScoreSeries = [],
   bucket = 'day',
   status = 'unavailable',
+  isDemo = false,
 }) {
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
@@ -52,13 +53,15 @@ function IncidentTrendChart({
     : []
 
   const maxIncidents = Math.max(1, ...validIncidents.map((p) => p.value))
-  const chipLabel = isLoading
-    ? 'LOADING'
-    : status === 'error'
-      ? 'ERROR'
-      : isReady
-        ? 'LIVE'
-        : 'AWAITING API'
+  const chipLabel = isDemo
+    ? 'ACTIVE'
+    : isLoading
+      ? 'LOADING'
+      : status === 'error'
+        ? 'ERROR'
+        : isReady
+          ? 'LIVE'
+          : 'AWAITING API'
 
   return (
     <section
@@ -68,13 +71,13 @@ function IncidentTrendChart({
     >
       <div className="panel-heading">
         <div>
-          <span className="section-kicker">TIME SERIES · {bucket.toUpperCase()}</span>
+          <span className="section-kicker">{`TIME SERIES · ${bucket.toUpperCase()}`}</span>
           <h2 id="analytics-trends-title">Incident &amp; safety score trends</h2>
           <p className="panel-description">
             Confirmed incidents and coverage-verified safety score snapshots over time
           </p>
         </div>
-        <span className={`demo-chip${isLoading || !isReady ? ' demo-chip-loading' : ''}`}>
+        <span className={`demo-chip${isLoading || (!isReady && !isDemo) ? ' demo-chip-loading' : ''}`}>
           {chipLabel}
         </span>
       </div>

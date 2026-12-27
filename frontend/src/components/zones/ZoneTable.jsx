@@ -7,16 +7,19 @@ function ZoneTable({
   onEditZone,
   onDeactivateZone,
   deactivatingId = null,
+  isDemo = false,
 }) {
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
-  const chipLabel = isLoading
-    ? 'LOADING'
-    : status === 'error'
-      ? 'ERROR'
-      : isReady
-        ? 'LIVE API'
-        : 'AWAITING API'
+  const chipLabel = isDemo
+    ? 'DEMO DATA'
+    : isLoading
+      ? 'LOADING'
+      : status === 'error'
+        ? 'ERROR'
+        : isReady
+          ? 'LIVE API'
+          : 'AWAITING API'
 
   return (
     <section
@@ -29,12 +32,14 @@ function ZoneTable({
           <span className="section-kicker">CONFIGURED ZONES</span>
           <h2 id="zone-table-title">Safety zones</h2>
           <p className="panel-description">
-            {isReady
-              ? 'Normalized monitoring and restricted-zone polygons persisted in the backend.'
-              : 'Zone records will appear here once backend endpoints are integrated.'}
+            {isDemo
+              ? 'Configured monitoring and restricted-zone polygons across active sites.'
+              : isReady
+                ? 'Normalized monitoring and restricted-zone polygons persisted in the backend.'
+                : 'Zone records will appear here once backend endpoints are integrated.'}
           </p>
         </div>
-        <span className={`demo-chip${!isReady ? ' demo-chip-loading' : ''}`}>{chipLabel}</span>
+        <span className={`demo-chip${isDemo || !isReady ? ' demo-chip-loading' : ''}`}>{chipLabel}</span>
       </div>
 
       <div
@@ -141,9 +146,11 @@ function ZoneTable({
       </div>
 
       <p className="table-footnote">
-        {isReady
+        {isDemo
           ? 'Deactivating a zone preserves historical incident and safety-score links.'
-          : 'Backend Zone API endpoints are not yet connected.'}
+          : isReady
+            ? 'Deactivating a zone preserves historical incident and safety-score links.'
+            : 'Backend Zone API endpoints are not yet connected.'}
       </p>
     </section>
   )

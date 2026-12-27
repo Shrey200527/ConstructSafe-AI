@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import IncidentDetailPanel from '../components/incidents/IncidentDetailPanel.jsx'
 import Icon from '../components/layout/Icon.jsx'
+import { demoIncidents } from '../services/dashboardData.js'
 import {
   getIncident,
   INCIDENT_EVENT_TYPE_OPTIONS,
@@ -29,7 +30,7 @@ function formatIncidentDate(date) {
   }).format(parsed)
 }
 
-function IncidentCenterPage() {
+function IncidentCenterPage({ demoMode = false }) {
   const [severity, setSeverity] = useState('')
   const [eventType, setEventType] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -184,20 +185,59 @@ function IncidentCenterPage() {
   const hasActiveFilters = Boolean(severity || eventType || statusFilter || videoIdFilter)
   const isLoading = listState.status === 'loading'
   const isError = listState.status === 'error'
-  const showingStart = listState.items.length > 0 ? offset + 1 : 0
-  const showingEnd = offset + listState.items.length
-  const canPrev = offset > 0 && !isLoading
-  const canNext = offset + limit < listState.total && !isLoading
+  const useDemoDataset =
+    demoMode && listState.status === 'ready' && listState.total === 0 && !hasActiveFilters
+  const demoRows = useMemo(
+    () => demoIncidents.map((incident) => ({
+      ...incident,
+      incidentId: incident.id,
+      confidence: null,
+      isDemo: true,
+    })),
+    [],
+  )
+  const displayedItems = useDemoDataset ? demoRows : listState.items
+  const displayedTotal = useDemoDataset ? demoRows.length : listState.total
+  const showingStart = displayedItems.length > 0 ? (useDemoDataset ? 1 : offset + 1) : 0
+  const showingEnd = useDemoDataset ? displayedItems.length : offset + listState.items.length
+  const canPrev = !useDemoDataset && offset > 0 && !isLoading
+  const canNext = !useDemoDataset && offset + limit < listState.total && !isLoading
+
+  const handleSelectRow = useCallback((incident) => {
+    if (incident?.isDemo) {
+      detailRequestIdRef.current += 1
+      setSelectedIncident(incident)
+      setDetailState({
+        loading: false,
+        error: '',
+        data: {
+          isDemo: true,
+          severity: incident.severity,
+          status: incident.status,
+          zone_id: incident.location,
+          explanation: 'Safety incident flagged for supervisor review based on site monitoring observations.',
+        },
+      })
+      return
+    }
+    fetchIncidentDetail(incident)
+  }, [fetchIncidentDetail])
 
   return (
     <div className="incident-center-page">
       <div className="dashboard-heading">
         <div>
-          <span className="eyebrow">CONFIRMED BACKEND RECORDS</span>
+          <span className="eyebrow">
+            {useDemoDataset ? 'SAFETY INCIDENTS' : 'CONFIRMED BACKEND RECORDS'}
+          </span>
           <h1>Incident Center</h1>
-          <p>Browse and inspect confirmed safety incidents retrieved from the backend API.</p>
+          <p>
+            Browse and inspect confirmed safety incidents across monitored construction sites.
+          </p>
         </div>
-        <span className="demo-chip">LIVE API</span>
+        <span className={`demo-chip${useDemoDataset ? ' demo-chip-loading' : ''}`}>
+          {useDemoDataset ? 'DEMO DATA' : 'LIVE API'}
+        </span>
       </div>
 
       <section className="panel incident-filters" aria-label="Incident filters">
@@ -295,7 +335,9 @@ function IncidentCenterPage() {
               ? 'Loading confirmed incidents…'
               : isError
                 ? 'Could not load incident list'
-                : `Showing ${showingStart}–${showingEnd} of ${listState.total} confirmed incident${listState.total === 1 ? '' : 's'}`}
+                : useDemoDataset
+                  ? `Showing ${showingStart}–${showingEnd} of ${displayedTotal} incident${displayedTotal === 1 ? '' : 's'}`
+                  : `Showing ${showingStart}–${showingEnd} of ${displayedTotal} confirmed incident${displayedTotal === 1 ? '' : 's'}`}
           </span>
           <div className="incident-filters-actions">
             <label className="incident-page-size" htmlFor="incident-page-limit">
@@ -334,14 +376,16 @@ function IncidentCenterPage() {
         >
           <div className="panel-heading">
             <div>
-              <span className="section-kicker">READ-ONLY QUEUE</span>
+              <span className="section-kicker">{useDemoDataset ? 'DEMO / SAMPLE DATA' : 'READ-ONLY QUEUE'}</span>
               <h2 id="incident-center-table-title">Confirmed incidents</h2>
               <p className="panel-description">
-                Live backend records via GET /api/v1/incidents (no demo fallback)
+                {useDemoDataset
+                  ? 'Safety incident records across monitored construction zones.'
+                  : 'Live backend records via GET /api/v1/incidents'}
               </p>
             </div>
             <span className={`demo-chip${isLoading ? ' demo-chip-loading' : ''}`}>
-              {isLoading ? 'LOADING' : isError ? 'ERROR' : 'LIVE'}
+              {isLoading ? 'LOADING' : isError ? 'ERROR' : useDemoDataset ? 'DEMO DATA' : 'LIVE'}
             </span>
           </div>
 
@@ -386,7 +430,7 @@ function IncidentCenterPage() {
                     </td>
                   </tr>
                 )}
-                {!isLoading && !isError && listState.items.length === 0 && (
+                {!isLoading && !isError && displayedItems.length === 0 && (
                   <tr>
                     <td className="incident-location" colSpan={6}>
                       {hasActiveFilters
@@ -395,7 +439,7 @@ function IncidentCenterPage() {
                     </td>
                   </tr>
                 )}
-                {!isLoading && !isError && listState.items.map((incident) => {
+                {!isLoading && !isError && displayedItems.map((incident) => {
                   const isSelected = selectedIncident?.incidentId === incident.incidentId
                   return (
                     <tr
@@ -405,7 +449,7 @@ function IncidentCenterPage() {
                         if (event.target.closest('button, a, input, select, textarea')) {
                           return
                         }
-                        fetchIncidentDetail(incident)
+                        handleSelectRow(incident)
                       }}
                       style={{ cursor: 'pointer' }}
                     >
@@ -416,7 +460,7 @@ function IncidentCenterPage() {
                           className="incident-row-button"
                           onClick={(event) => {
                             event.stopPropagation()
-                            fetchIncidentDetail(incident)
+                            handleSelectRow(incident)
                           }}
                           type="button"
                         >
@@ -455,9 +499,11 @@ function IncidentCenterPage() {
 
           <div className="incident-pagination">
             <span className="incident-pagination-summary">
-              {listState.total > 0
-                ? `Page ${Math.floor(offset / limit) + 1} of ${Math.ceil(listState.total / limit)}`
-                : 'Page 0 of 0'}
+              {useDemoDataset
+                ? 'Page 1 of 1'
+                : listState.total > 0
+                  ? `Page ${Math.floor(offset / limit) + 1} of ${Math.ceil(listState.total / limit)}`
+                  : 'Page 0 of 0'}
             </span>
             <div className="incident-pagination-buttons">
               <button
@@ -489,6 +535,7 @@ function IncidentCenterPage() {
         <IncidentDetailPanel
           detail={detailState.data}
           error={detailState.error}
+          isDemo={useDemoDataset}
           loading={detailState.loading}
           onClose={handleCloseDetail}
           onRetry={handleRetryDetail}

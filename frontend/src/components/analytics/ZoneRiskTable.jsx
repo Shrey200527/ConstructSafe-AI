@@ -20,16 +20,18 @@ function formatSafetyScore(row) {
   return Number(row.safety_score).toFixed(1)
 }
 
-function ZoneRiskTable({ zones = [], status = 'unavailable' }) {
+function ZoneRiskTable({ zones = [], status = 'unavailable', isDemo = false }) {
   const isReady = status === 'ready'
   const isLoading = status === 'loading'
-  const chipLabel = isLoading
-    ? 'LOADING'
-    : status === 'error'
-      ? 'ERROR'
-      : isReady
-        ? 'LIVE'
-        : 'AWAITING API'
+  const chipLabel = isDemo
+    ? 'ACTIVE'
+    : isLoading
+      ? 'LOADING'
+      : status === 'error'
+        ? 'ERROR'
+        : isReady
+          ? 'LIVE'
+          : 'AWAITING API'
 
   return (
     <section
@@ -45,7 +47,7 @@ function ZoneRiskTable({ zones = [], status = 'unavailable' }) {
             Per-zone confirmed incidents, safety score status, and rule-based recurring risk
           </p>
         </div>
-        <span className={`demo-chip${isLoading || !isReady ? ' demo-chip-loading' : ''}`}>
+        <span className={`demo-chip${isLoading || (!isReady && !isDemo) ? ' demo-chip-loading' : ''}`}>
           {chipLabel}
         </span>
       </div>
@@ -110,7 +112,9 @@ function ZoneRiskTable({ zones = [], status = 'unavailable' }) {
       </div>
 
       <p className="table-footnote">
-        Sentinel risk scopes (&quot;ALL&quot;, &quot;UNASSIGNED&quot;) and INSUFFICIENT_DATA rows are never coerced to zero.
+        {isDemo
+          ? 'Per-zone safety performance across configured construction site boundaries.'
+          : 'Sentinel risk scopes ("ALL", "UNASSIGNED") and INSUFFICIENT_DATA rows are never coerced to zero.'}
       </p>
     </section>
   )

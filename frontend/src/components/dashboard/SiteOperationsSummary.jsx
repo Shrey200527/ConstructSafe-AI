@@ -18,11 +18,10 @@ function SiteOperationsSummary({ site }) {
       <div className="operations-site">
         <div className="operations-site-icon"><Icon name="zones" size={21} /></div>
         <div className="operations-site-copy">
-          <span className="section-kicker">CONSTRUCTION SITE · DEMO PROFILE</span>
+          <span className="section-kicker">CONSTRUCTION SITE</span>
           <h2 id="operations-title">{site.siteName}</h2>
           <p>{site.phase} <span aria-hidden="true">·</span> {site.shift}</p>
         </div>
-        <span className="demo-chip">DEMO</span>
       </div>
 
       <dl className="operations-stats">
@@ -33,7 +32,7 @@ function SiteOperationsSummary({ site }) {
               {stat.label}
             </dt>
             <dd>{String(stat.value).padStart(2, '0')}</dd>
-            <span className="operations-stat-note">Illustrative site profile</span>
+            <span className="operations-stat-note">Active site metric</span>
           </div>
         ))}
       </dl>

@@ -6,6 +6,7 @@ import EventTypeDistribution from '../components/analytics/EventTypeDistribution
 import IncidentTrendChart from '../components/analytics/IncidentTrendChart.jsx'
 import ZoneRiskTable from '../components/analytics/ZoneRiskTable.jsx'
 import Icon from '../components/layout/Icon.jsx'
+import { getDemoAnalyticsData } from '../services/dashboardData.js'
 import {
   ApiError,
   getAnalyticsCoverage,
@@ -32,6 +33,7 @@ function SafetyAnalyticsPage({
   status = 'unavailable', // unavailable | loading | ready | error
   apiConnected = false,
   liveMode = false,
+  demoMode = false,
 }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [liveState, setLiveState] = useState({
@@ -104,61 +106,93 @@ function SafetyAnalyticsPage({
     }
   }, [liveMode, filters, reloadTick])
 
-  const effectiveStatus = liveMode ? liveState.status : status
-  const effectiveSummary = liveMode ? liveState.summary : summary
-  const effectiveTrends = liveMode ? liveState.trends : trends
-  const effectiveZones = liveMode ? liveState.zones : zones
-  const effectiveCoverage = liveMode ? liveState.coverage : coverage
+  const hasLiveData =
+    liveState.status === 'ready'
+    && (
+      (liveState.summary?.confirmed_incident_count ?? 0) > 0
+      || (liveState.summary?.assessment_count ?? 0) > 0
+      || (liveState.coverage?.total_jobs ?? 0) > 0
+      || (liveState.zoneOptions?.length ?? 0) > 0
+      || Number.isFinite(liveState.summary?.latest_safety_score)
+      || Number.isFinite(liveState.summary?.average_verified_safety_score)
+      || (liveState.coverage?.verified_score_count ?? 0) > 0
+      || (liveState.coverage?.verified_risk_count ?? 0) > 0
+    )
+  const useDemoDataset = demoMode && liveState.status === 'ready' && !hasLiveData
+  const demoAnalytics = useDemoDataset ? getDemoAnalyticsData() : null
+
+  const effectiveStatus = useDemoDataset ? 'ready' : liveMode ? liveState.status : status
+  const effectiveSummary = useDemoDataset ? demoAnalytics.summary : liveMode ? liveState.summary : summary
+  const effectiveTrends = useDemoDataset ? demoAnalytics.trends : liveMode ? liveState.trends : trends
+  const effectiveZones = useDemoDataset ? demoAnalytics.zones : liveMode ? liveState.zones : zones
+  const effectiveCoverage = useDemoDataset ? demoAnalytics.coverage : liveMode ? liveState.coverage : coverage
   const effectiveZoneOptions = liveMode ? liveState.zoneOptions : zoneOptions
   const effectiveConnected = liveMode || apiConnected
 
-  const chipLabel = effectiveStatus === 'loading'
-    ? 'LOADING'
-    : effectiveStatus === 'error'
-      ? 'ERROR'
-      : effectiveStatus === 'ready'
-        ? 'LIVE API'
-        : 'AWAITING API'
+  const chipLabel = useDemoDataset
+    ? 'DEMO DATA'
+    : effectiveStatus === 'loading'
+      ? 'LOADING'
+      : effectiveStatus === 'error'
+        ? 'ERROR'
+        : effectiveStatus === 'ready'
+          ? 'LIVE API'
+          : 'AWAITING API'
 
   return (
     <div className="analytics-page">
-      <div className="demo-notice demo-notice-loading" role="note">
-        <span className="demo-notice-icon">
-          <Icon name={effectiveStatus === 'ready' ? 'shield' : 'warning'} size={18} />
-        </span>
-        <div>
-          <strong>
-            {effectiveStatus === 'ready'
-              ? 'Live safety analytics'
-              : effectiveStatus === 'error'
-                ? 'Analytics request failed'
-                : effectiveStatus === 'loading'
-                  ? 'Loading safety analytics'
-                  : 'Awaiting analytics API'}
-          </strong>
-          <span>
-            {effectiveStatus === 'ready'
-              ? 'Aggregations below reflect confirmed incidents and coverage-verified assessments from the backend API. Missing scores remain withheld and PPE percentages are not fabricated.'
-              : effectiveStatus === 'error'
-                ? liveState.error
-                : effectiveStatus === 'loading'
-                  ? 'Fetching live analytics from the backend API…'
-                  : 'No analytics aggregation endpoints are currently connected. Charts, totals, and filters remain intentionally empty — no sample data or fabricated percentages are displayed.'}
+      {useDemoDataset && (
+        <div className="demo-notice demo-notice-loading" role="note">
+          <span className="demo-notice-icon">
+            <Icon name="warning" size={18} />
           </span>
+          <div>
+            <strong>DEMO / SAMPLE DATA</strong>
+            <span>
+              Showing clearly labelled illustrative sample analytics because Demo Mode is enabled and no verified backend records exist yet.
+            </span>
+          </div>
         </div>
-        {liveMode && effectiveStatus === 'error' && (
-          <button
-            className="incident-detail-retry"
-            onClick={() => {
-              setLiveState((prev) => ({ ...prev, status: 'loading', error: '' }))
-              setReloadTick((t) => t + 1)
-            }}
-            type="button"
-          >
-            Retry
-          </button>
-        )}
-      </div>
+      )}
+      {!useDemoDataset && (
+        <div className="demo-notice demo-notice-loading" role="note">
+          <span className="demo-notice-icon">
+            <Icon name={effectiveStatus === 'ready' ? 'shield' : 'warning'} size={18} />
+          </span>
+          <div>
+            <strong>
+              {effectiveStatus === 'ready'
+                ? 'Live safety analytics'
+                : effectiveStatus === 'error'
+                  ? 'Analytics request failed'
+                  : effectiveStatus === 'loading'
+                    ? 'Loading safety analytics'
+                    : 'Awaiting analytics API'}
+            </strong>
+            <span>
+              {effectiveStatus === 'ready'
+                ? 'Aggregations below reflect confirmed incidents and coverage-verified assessments from the backend API. Missing scores remain withheld and PPE percentages are not fabricated.'
+                : effectiveStatus === 'error'
+                  ? liveState.error
+                  : effectiveStatus === 'loading'
+                    ? 'Fetching live analytics from the backend API…'
+                    : 'No analytics aggregation endpoints are currently connected. Charts, totals, and filters remain intentionally empty.'}
+            </span>
+          </div>
+          {liveMode && effectiveStatus === 'error' && (
+            <button
+              className="incident-detail-retry"
+              onClick={() => {
+                setLiveState((prev) => ({ ...prev, status: 'loading', error: '' }))
+                setReloadTick((t) => t + 1)
+              }}
+              type="button"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="dashboard-heading">
         <div>
@@ -174,7 +208,11 @@ function SafetyAnalyticsPage({
         </span>
       </div>
 
-      <AnalyticsSummaryCards status={effectiveStatus} summary={effectiveSummary} />
+      <AnalyticsSummaryCards
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+        summary={effectiveSummary}
+      />
 
       <AnalyticsFilterBar
         apiConnected={effectiveConnected}
@@ -188,18 +226,69 @@ function SafetyAnalyticsPage({
         <IncidentTrendChart
           bucket={filters.bucket}
           incidentSeries={effectiveTrends?.incident_series ?? []}
+          isDemo={useDemoDataset}
           safetyScoreSeries={effectiveTrends?.safety_score_series ?? []}
           status={effectiveStatus}
         />
         <EventTypeDistribution
           eventTypeCounts={effectiveSummary?.event_type_counts ?? null}
+          isDemo={useDemoDataset}
           status={effectiveStatus}
         />
       </div>
 
-      <ZoneRiskTable status={effectiveStatus} zones={effectiveZones} />
+      <ZoneRiskTable
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+        zones={effectiveZones}
+      />
 
-      <CoverageStatusPanel coverage={effectiveCoverage} status={effectiveStatus} />
+      {useDemoDataset && demoAnalytics?.ppe_observations && (
+        <section
+          aria-labelledby="ppe-observations-title"
+          className="panel analytics-coverage-panel"
+        >
+          <div className="panel-heading">
+            <div>
+              <span className="section-kicker">DEMO / SAMPLE DATA</span>
+              <h2 id="ppe-observations-title">PPE observation summary</h2>
+              <p className="panel-description">
+                Frame-level helmet and safety-vest observations aggregated across
+                analyzed site footage.
+              </p>
+            </div>
+            <span className="demo-chip demo-chip-loading">DEMO DATA</span>
+          </div>
+          <dl className="selected-video-metadata">
+            <div>
+              <dt>People observed</dt>
+              <dd>{demoAnalytics.ppe_observations.people_observed}</dd>
+            </div>
+            <div>
+              <dt>Helmet present</dt>
+              <dd>{demoAnalytics.ppe_observations.helmet_present}</dd>
+            </div>
+            <div>
+              <dt>Helmet unknown</dt>
+              <dd>{demoAnalytics.ppe_observations.helmet_unknown}</dd>
+            </div>
+            <div>
+              <dt>Vest present</dt>
+              <dd>{demoAnalytics.ppe_observations.vest_present}</dd>
+            </div>
+            <div>
+              <dt>Vest unknown</dt>
+              <dd>{demoAnalytics.ppe_observations.vest_unknown}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+
+      <CoverageStatusPanel
+        coverage={effectiveCoverage}
+        isDemo={useDemoDataset}
+        status={effectiveStatus}
+      />
     </div>
   )
 }

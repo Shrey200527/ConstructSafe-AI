@@ -19,7 +19,7 @@ def v1_payload():
             "height": 854,
             "duration_sec": 1.0,
             "decoded_frames": 30,
-            "frame_stride": 3,
+            "frame_stride": 15,
             "sampled_frames": 2,
             "timestamp_basis": "frame_index/source_fps",
         },
@@ -50,8 +50,8 @@ def v1_payload():
                 ],
             },
             {
-                "frame_index": 3,
-                "timestamp_sec": 0.1,
+                "frame_index": 15,
+                "timestamp_sec": 0.5,
                 "detections": [
                     {
                         "class_name": "person",
@@ -99,3 +99,58 @@ def test_v1_workflow_runs_member1_sample_exports_when_present():
         assert result["frame_height"] == payload["video_metadata"]["height"]
         assert result["assessment"]["safety_score"]["score"] is None
         assert result["assessment"]["safety_score"]["status"] == "INSUFFICIENT_COVERAGE"
+
+
+def test_v1_workflow_rejects_declared_sample_count_mismatch():
+    payload = v1_payload()
+    payload["video_metadata"]["sampled_frames"] = 1
+
+    result = process_detection_export(payload)
+
+    assert result["coverage_verified"] is False
+    assert result["coverage_details"]["dimensions"]["ppe"]["verified"] is False
+    assert "expected count (2)" in result["coverage_details"]["dimensions"]["ppe"]["reason"]
+    assert result["assessment"]["safety_score"]["score"] is None
+    assert result["assessment"]["safety_score"]["status"] == "INSUFFICIENT_COVERAGE"
+
+
+def test_v1_workflow_rejects_sparse_or_incorrect_frame_sequence():
+    payload = v1_payload()
+    payload["frames"][1]["frame_index"] = 2
+
+    result = process_detection_export(payload)
+
+    assert result["coverage_verified"] is False
+    assert result["coverage_details"]["dimensions"]["ppe"]["verified"] is False
+    assert "frame_stride" in result["coverage_details"]["dimensions"]["ppe"]["reason"]
+    assert result["assessment"]["safety_score"]["score"] is None
+
+
+def test_v1_workflow_rejects_partial_pose_frame_coverage():
+    payload = v1_payload()
+    result = process_detection_export(
+        payload,
+        behavior_observations_by_frame={0: [{"track_id": 41, "event": "standing"}]},
+    )
+
+    behavior = result["coverage_details"]["dimensions"]["behavior"]
+    assert behavior["verified"] is False
+    assert behavior["status"] == "INSUFFICIENT_COVERAGE"
+    assert "missing or empty" in behavior["reason"]
+    assert result["coverage_verified"] is False
+
+
+def test_v1_workflow_rejects_empty_pose_observation_for_a_processed_frame():
+    payload = v1_payload()
+    result = process_detection_export(
+        payload,
+        behavior_observations_by_frame={
+            0: [{"track_id": 41, "event": "standing"}],
+            15: [],
+        },
+    )
+
+    behavior = result["coverage_details"]["dimensions"]["behavior"]
+    assert behavior["verified"] is False
+    assert behavior["status"] == "INSUFFICIENT_COVERAGE"
+    assert "missing or empty" in behavior["reason"]

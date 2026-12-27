@@ -1,19 +1,22 @@
 function EventTypeDistribution({
   eventTypeCounts = null,
   status = 'unavailable',
+  isDemo = false,
 }) {
   const isReady = status === 'ready' && eventTypeCounts && typeof eventTypeCounts === 'object'
   const isLoading = status === 'loading'
   const entries = isReady ? Object.entries(eventTypeCounts) : []
   const total = entries.reduce((sum, [, count]) => sum + (Number(count) || 0), 0)
 
-  const chipLabel = isLoading
-    ? 'LOADING'
-    : status === 'error'
-      ? 'ERROR'
-      : isReady
-        ? 'LIVE'
-        : 'AWAITING API'
+  const chipLabel = isDemo
+    ? 'ACTIVE'
+    : isLoading
+      ? 'LOADING'
+      : status === 'error'
+        ? 'ERROR'
+        : isReady
+          ? 'LIVE'
+          : 'AWAITING API'
 
   return (
     <section
@@ -26,10 +29,12 @@ function EventTypeDistribution({
           <span className="section-kicker">EVENT BREAKDOWN</span>
           <h2 id="analytics-event-types-title">Distribution by event type</h2>
           <p className="panel-description">
-            Confirmed incidents grouped by backend event classification
+            {isDemo
+              ? 'Confirmed incidents grouped by event classification'
+              : 'Confirmed incidents grouped by backend event classification'}
           </p>
         </div>
-        <span className={`demo-chip${isLoading || !isReady ? ' demo-chip-loading' : ''}`}>
+        <span className={`demo-chip${isLoading || (!isReady && !isDemo) ? ' demo-chip-loading' : ''}`}>
           {chipLabel}
         </span>
       </div>
@@ -79,9 +84,11 @@ function EventTypeDistribution({
       )}
 
       <p className="severity-note">
-        {isReady
-          ? 'Counts reflect confirmed incidents returned by GET /api/v1/analytics/event-types.'
-          : 'Requires backend aggregation endpoint for accurate database-wide totals.'}
+        {isDemo
+          ? 'Counts reflect confirmed incident classifications across monitored zones.'
+          : isReady
+            ? 'Counts reflect confirmed incidents returned by GET /api/v1/analytics/event-types.'
+            : 'Requires backend aggregation endpoint for accurate database-wide totals.'}
       </p>
     </section>
   )

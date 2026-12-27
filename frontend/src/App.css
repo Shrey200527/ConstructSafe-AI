@@ -3145,14 +3145,27 @@
 .video-upload-button {
   flex: 0 0 auto;
   margin: 0;
+  color: #fff;
+  background: var(--color-navy);
+  border-color: var(--color-navy);
+  cursor: pointer;
+}
+
+.video-upload-button:hover:not(:disabled) {
+  background: #1c3647;
+  border-color: #1c3647;
+}
+
+.video-upload-button:focus-visible {
+  outline: 3px solid #f0a34d;
+  outline-offset: 2px;
+}
+
+.video-upload-button:disabled {
   color: #89939d;
   background: #edf0f2;
   border-color: #e4e8eb;
   cursor: not-allowed;
-}
-
-.video-upload-button:hover {
-  background: #edf0f2;
 }
 
 .video-upload-actions p {

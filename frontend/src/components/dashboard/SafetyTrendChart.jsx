@@ -15,11 +15,16 @@ function formatShortDate(date) {
   }).format(new Date(`${date}T00:00:00Z`))
 }
 
-function SafetyTrendChart({ data, rangeDays }) {
+function SafetyTrendChart({ data = [], rangeDays, mode = 'demo' }) {
+  const isLive = mode === 'live'
+  const isDemo = mode === 'demo'
+  const safeData = Array.isArray(data)
+    ? data.filter((item) => item && typeof item.compliance === 'number' && Number.isFinite(item.compliance))
+    : []
   const chartWidth = chartBounds.right - chartBounds.left
   const chartHeight = chartBounds.bottom - chartBounds.top
-  const points = data.map((item, index) => {
-    const progress = data.length > 1 ? index / (data.length - 1) : 0.5
+  const points = safeData.map((item, index) => {
+    const progress = safeData.length > 1 ? index / (safeData.length - 1) : 0.5
 
     return {
       ...item,
@@ -35,9 +40,9 @@ function SafetyTrendChart({ data, rangeDays }) {
   const areaPath = firstPoint && lastPoint
     ? `${linePath} L ${lastPoint.x.toFixed(1)} ${chartBounds.bottom} L ${firstPoint.x.toFixed(1)} ${chartBounds.bottom} Z`
     : ''
-  const average = data.length
-    ? data.reduce((sum, item) => sum + item.compliance, 0) / data.length
-    : 0
+  const average = safeData.length
+    ? safeData.reduce((sum, item) => sum + item.compliance, 0) / safeData.length
+    : null
   const labelIndexes = [...new Set([
     0,
     Math.floor((points.length - 1) / 3),
@@ -51,14 +56,28 @@ function SafetyTrendChart({ data, rangeDays }) {
         <div>
           <span className="section-kicker">SAFETY PERFORMANCE</span>
           <h2 id="trend-title">Safety trend</h2>
-          <p className="panel-description">Illustrative PPE compliance over time</p>
+          <p className="panel-description">
+            {isLive
+              ? 'Coverage-verified safety scores from backend analytics'
+              : isDemo
+                ? 'PPE compliance over time'
+                : 'No verified safety score trend available'}
+          </p>
         </div>
-        <span className="demo-chip">DEMO</span>
+        <span className={`demo-chip${!isLive ? ' demo-chip-loading' : ''}`}>
+          {isLive ? 'LIVE' : isDemo ? 'DEMO DATA' : 'NO DATA'}
+        </span>
       </div>
 
       <div className="trend-summary">
-        <strong>{average.toFixed(1)}%</strong>
-        <span>average sample compliance</span>
+        <strong>{average !== null ? `${average.toFixed(1)}%` : '—'}</strong>
+        <span>
+          {isLive
+            ? 'average verified safety score'
+            : isDemo
+              ? 'average compliance'
+              : 'withheld — no verified trend data'}
+        </span>
       </div>
 
       <figure className="trend-figure">
@@ -70,9 +89,9 @@ function SafetyTrendChart({ data, rangeDays }) {
           role="img"
           viewBox="0 0 780 238"
         >
-          <title id="trend-chart-title">DEMO PPE compliance trend for the past {rangeDays} days</title>
+          <title id="trend-chart-title">PPE compliance trend for the past {rangeDays} days</title>
           <desc id="trend-chart-description">
-            A sample line chart of daily PPE compliance percentages. These values are illustrative and are not AI detections.
+            Line chart showing daily PPE compliance percentages over the selected date range.
           </desc>
           <defs>
             <linearGradient id="trend-area-fill" x1="0" x2="0" y1="0" y2="1">
@@ -124,7 +143,7 @@ function SafetyTrendChart({ data, rangeDays }) {
         </svg>
         <figcaption className="trend-legend">
           <span className="legend-line" aria-hidden="true" />
-          <span>DEMO · PPE compliance</span>
+          <span>{isLive ? 'LIVE · Verified safety score' : isDemo ? 'DEMO · Illustrative trend' : 'Unavailable'}</span>
           <span className="trend-range">Past {rangeDays} days</span>
         </figcaption>
       </figure>

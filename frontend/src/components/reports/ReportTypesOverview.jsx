@@ -5,10 +5,14 @@ function ReportTypesOverview({ apiConnected = false }) {
     <section aria-labelledby="report-types-title" className="panel reports-types-panel">
       <div className="panel-heading">
         <div>
-          <span className="section-kicker">PLANNED CATEGORIES</span>
+          <span className="section-kicker">
+            {apiConnected ? 'AVAILABLE CATEGORIES' : 'PLANNED CATEGORIES'}
+          </span>
           <h2 id="report-types-title">Report categories</h2>
           <p className="panel-description">
-            Structured interfaces awaiting backend generation and storage endpoints
+            {apiConnected
+              ? 'Backend-supported PDF and CSV report generation from persisted records'
+              : 'Structured interfaces awaiting backend generation and storage endpoints'}
           </p>
         </div>
         <span className={`demo-chip${!apiConnected ? ' demo-chip-loading' : ''}`}>
@@ -21,7 +25,7 @@ function ReportTypesOverview({ apiConnected = false }) {
           <article className="reports-type-card" key={type.value}>
             <div className="reports-type-card-header">
               <h3>{type.label}</h3>
-              <span className="demo-chip demo-chip-loading">
+              <span className={`demo-chip${!apiConnected ? ' demo-chip-loading' : ''}`}>
                 {apiConnected ? 'READY' : 'AWAITING API'}
               </span>
             </div>

@@ -120,7 +120,7 @@ function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
     if (files.length > 1) {
       resetUploadFeedback()
       setSelectedFile(null)
-      setValidationError('Select one recorded video at a time in this preview.')
+      setValidationError('Select one recorded video at a time.')
       return
     }
 

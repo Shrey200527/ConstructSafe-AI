@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -18,6 +18,8 @@ from ...schemas.common import ResultSummary, SafetyScoreSummary
 from ...schemas.videos import (
     LatestJobSummary,
     VideoDetailResponse,
+    VideoListItem,
+    VideoListResponse,
     VideoUploadLinks,
     VideoUploadResponse,
 )
@@ -108,6 +110,97 @@ async def upload_video(
             video=f"{api_prefix}/videos/{video.id}",
             job=f"{api_prefix}/jobs/{job.id}",
         ),
+    )
+
+
+@router.get(
+    "",
+    status_code=status.HTTP_200_OK,
+    response_model=VideoListResponse,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
+)
+def list_videos(
+    db: Annotated[Session, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> VideoListResponse:
+    """List uploaded videos with their latest processing job summary."""
+    total = db.execute(select(func.count()).select_from(Video)).scalar_one()
+    videos = db.execute(
+        select(Video)
+        .order_by(Video.uploaded_at.desc(), Video.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).scalars().all()
+
+    items: list[VideoListItem] = []
+    for video in videos:
+        latest_job_row = db.execute(
+            select(ProcessingJob)
+            .where(ProcessingJob.video_id == video.id)
+            .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
+        latest_job = (
+            LatestJobSummary(
+                job_id=latest_job_row.id,
+                status=latest_job_row.status,
+                stage=latest_job_row.stage,
+                progress_pct=latest_job_row.progress_pct,
+                coverage_verified=latest_job_row.coverage_verified,
+                updated_at=latest_job_row.updated_at,
+            )
+            if latest_job_row is not None
+            else None
+        )
+
+        confirmed_incident_count = db.execute(
+            select(func.count())
+            .select_from(Incident)
+            .where(
+                Incident.video_id == video.id,
+                Incident.confirmation_status == "CONFIRMED",
+            )
+        ).scalar_one()
+
+        latest_score_row = db.execute(
+            select(SafetyScore)
+            .where(
+                SafetyScore.video_id == video.id,
+                SafetyScore.assessment_scope == "video",
+            )
+            .order_by(SafetyScore.created_at.desc(), SafetyScore.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+
+        items.append(
+            VideoListItem(
+                video_id=video.id,
+                source_filename=video.source_filename,
+                content_type=video.content_type,
+                file_size_bytes=video.file_size_bytes,
+                site_name=video.site_name,
+                uploaded_at=video.uploaded_at,
+                latest_job=latest_job,
+                confirmed_incident_count=confirmed_incident_count,
+                safety_score=(
+                    SafetyScoreSummary(
+                        score=latest_score_row.score,
+                        status=latest_score_row.status,
+                        score_version=latest_score_row.score_version,
+                    )
+                    if latest_score_row is not None
+                    else None
+                ),
+            )
+        )
+
+    return VideoListResponse(
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 
