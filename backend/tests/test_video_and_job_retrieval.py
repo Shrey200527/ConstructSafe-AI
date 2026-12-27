@@ -454,3 +454,37 @@ def test_video_and_job_get_require_jwt_and_allow_viewer(test_env) -> None:
         json={"status": "RUNNING"},
     )
     assert jwt_status.status_code == 401
+
+
+def test_job_retrieval_returns_persisted_analysis_metadata(test_env) -> None:
+    """analysis_metadata written by the worker is returned by GET /jobs/{id}."""
+    client, session_factory = test_env
+
+    upload_resp = client.post(
+        "/api/v1/videos",
+        files={"file": ("meta.mp4", VALID_MP4_BYTES, "video/mp4")},
+    )
+    assert upload_resp.status_code == 202
+    job_id = UUID(upload_resp.json()["job_id"])
+
+    metadata = {
+        "tracking_available": True,
+        "behavior_analysis_status": "NOT_AVAILABLE",
+        "ppe_observation_summary": {"hard_hat": "UNKNOWN"},
+        "limitations": ["pose_observations_not_supplied"],
+        "frame_count": 3,
+        "frame_width": 1280,
+        "frame_height": 720,
+        "schema_version": "1.0",
+        "bbox_format": "xyxy_pixels",
+    }
+    with session_factory() as db:
+        job = db.get(ProcessingJob, job_id)
+        assert job is not None
+        job.analysis_metadata = metadata
+        job.status = "COMPLETED"
+        db.commit()
+
+    resp = client.get(f"/api/v1/jobs/{job_id}")
+    assert resp.status_code == 200
+    assert resp.json()["analysis_metadata"] == metadata

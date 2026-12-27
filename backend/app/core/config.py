@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -79,6 +79,14 @@ class Settings(BaseSettings):
     ai_confidence: float = 0.25
     ai_image_size: int = 640
     ai_device: str | None = None
+
+    @field_validator("ai_model_weights", mode="before")
+    @classmethod
+    def _empty_model_weights_is_unset(cls, value: object) -> object:
+        """Treat unset, empty, or whitespace-only AI_MODEL_WEIGHTS as unconfigured."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @model_validator(mode="after")
     def _reject_demo_mode_in_production(self) -> Settings:
