@@ -666,6 +666,9 @@ function VideoAnalysisPage({
       <div className="video-analysis-grid">
         {canUpload ? (
           <VideoUploadPanel
+            activeJobStatus={
+              job && upload && job.job_id === upload.job_id ? job.status : null
+            }
             onUploadAccepted={handleUploadAccepted}
             onUploadStart={handleUploadStart}
           />

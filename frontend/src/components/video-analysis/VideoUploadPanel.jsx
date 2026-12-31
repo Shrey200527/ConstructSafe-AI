@@ -20,7 +20,7 @@ function formatModifiedDate(timestamp) {
   }).format(new Date(timestamp))
 }
 
-function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
+function VideoUploadPanel({ onUploadStart, onUploadAccepted, activeJobStatus = null }) {
   const inputRef = useRef(null)
   const uploadSessionRef = useRef(0)
   const [selectedFile, setSelectedFile] = useState(null)
@@ -137,6 +137,8 @@ function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
       inputRef.current.value = ''
     }
   }
+
+  const effectiveJobStatus = uploadResult ? (activeJobStatus ?? uploadResult.status) : null
 
   return (
     <section className="video-upload-panel" aria-labelledby="video-upload-title">
@@ -262,7 +264,7 @@ function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
           {uploadState === 'uploading'
             ? 'Sending the file to the backend for processing.'
             : uploadResult
-              ? `Accepted — job ${uploadResult.job_id} is ${uploadResult.status}.`
+              ? `Accepted — job ${uploadResult.job_id} is ${effectiveJobStatus}.`
               : VIDEO_ANALYSIS_INTEGRATION.unavailableMessage}
         </p>
       </div>
@@ -281,7 +283,7 @@ function VideoUploadPanel({ onUploadStart, onUploadAccepted }) {
             <span className="selected-video-label">Upload accepted</span>
             <strong>{uploadResult.source_filename}</strong>
             <span>
-              video {uploadResult.video_id.slice(0, 8)}… · job {uploadResult.job_id.slice(0, 8)}… · {uploadResult.status}
+              video {uploadResult.video_id.slice(0, 8)}… · job {uploadResult.job_id.slice(0, 8)}… · {effectiveJobStatus}
             </span>
           </div>
         </div>
