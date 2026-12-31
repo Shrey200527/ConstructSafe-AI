@@ -433,7 +433,7 @@ def process_claimed_job(
         active_zones = _load_active_ai_zones(db)
 
     temp_input_path: Path | None = None
-    if app_settings.storage_backend == "r2":
+    if app_settings.storage_backend == "neon":
         import tempfile
 
         storage = get_object_storage(app_settings)
@@ -576,7 +576,7 @@ def process_claimed_job(
             stage="PERSISTING",
             progress_pct=90.0,
         )
-        if app_settings.storage_backend == "r2":
+        if app_settings.storage_backend == "neon":
             storage = get_object_storage(app_settings)
             storage.put_file(
                 detections_path,

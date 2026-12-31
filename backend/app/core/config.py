@@ -56,12 +56,13 @@ class Settings(BaseSettings):
     max_video_upload_size_bytes: int = 104_857_600  # 100 MiB
 
     # Shared cloud object storage (default: local disk for offline dev/tests)
-    storage_backend: Literal["local", "r2"] = "local"
-    r2_account_id: str | None = None
-    r2_bucket_name: str | None = None
-    r2_access_key_id: str | None = None
-    r2_secret_access_key: str | None = None
-    r2_presigned_url_expires_sec: int = 3600
+    storage_backend: Literal["local", "neon"] = "local"
+    neon_storage_bucket: str | None = None
+    aws_endpoint_url_s3: str | None = None
+    aws_region: str = "ap-southeast-1"
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: str | None = None
+    storage_presigned_url_expires_sec: int = 3600
 
     # Worker authentication (required for POST /jobs/{id}/status and /results)
     worker_api_token: str | None = None

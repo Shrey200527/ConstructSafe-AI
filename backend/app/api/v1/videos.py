@@ -83,7 +83,7 @@ async def upload_video(
     )
 
     try:
-        if app_settings.storage_backend == "r2":
+        if app_settings.storage_backend == "neon":
             storage = get_object_storage(app_settings)
             storage.put_file(
                 stored.absolute_path,
@@ -100,7 +100,7 @@ async def upload_video(
     except Exception as exc:
         db.rollback()
         delete_uploaded_file(stored.absolute_path)
-        if app_settings.storage_backend == "r2":
+        if app_settings.storage_backend == "neon":
             try:
                 get_object_storage(app_settings).delete_object(
                     f"raw/uploads/{stored.storage_filename}"
@@ -331,7 +331,7 @@ def get_annotated_video(
     db: Annotated[Session, Depends(get_db)],
     app_settings: Annotated[Settings, Depends(get_settings)],
 ):
-    """Return a time-limited signed URL (R2) or stream local `annotated.mp4`."""
+    """Return a time-limited signed URL (Neon Object Storage) or stream local `annotated.mp4`."""
     from fastapi.responses import FileResponse, JSONResponse
 
     video = db.get(Video, video_id)
@@ -360,7 +360,7 @@ def get_annotated_video(
             details={},
         )
 
-    if app_settings.storage_backend == "r2":
+    if app_settings.storage_backend == "neon":
         storage = get_object_storage(app_settings)
         object_key = f"processed/jobs/{latest_job_row.id}/annotated.mp4"
         if not storage.object_exists(object_key):
@@ -372,7 +372,7 @@ def get_annotated_video(
             )
         url = storage.presigned_get_url(
             object_key,
-            expires_in=app_settings.r2_presigned_url_expires_sec,
+            expires_in=app_settings.storage_presigned_url_expires_sec,
         )
         return JSONResponse({"video_id": str(video_id), "job_id": str(latest_job_row.id), "url": url})
 

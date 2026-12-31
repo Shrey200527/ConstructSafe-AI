@@ -1,9 +1,10 @@
-"""Object storage abstraction supporting local disk and Cloudflare R2 (S3 API).
+"""Object storage abstraction supporting local disk and Neon Object Storage (S3 API).
 
 Local storage remains the default (`STORAGE_BACKEND=local`) so existing offline
 development and unit tests continue running with zero external dependencies.
-When `STORAGE_BACKEND=r2`, `boto3` is imported lazily to talk to Cloudflare R2
-using bucket-scoped credentials from environment variables.
+When `STORAGE_BACKEND=neon`, `boto3` is imported lazily to talk to Neon Object
+Storage using branch-scoped AWS-standard S3 credentials, SigV4, and path-style
+addressing.
 """
 
 from __future__ import annotations
@@ -95,22 +96,27 @@ class LocalObjectStorage:
         return None
 
 
-class R2ObjectStorage:
-    """Cloudflare R2 S3-compatible object storage using lazy-imported boto3."""
+class NeonObjectStorage:
+    """Neon S3-compatible object storage using lazy-imported boto3.
 
-    backend = "r2"
+    Neon Object Storage requires SigV4 signing and path-style addressing.
+    """
+
+    backend = "neon"
 
     def __init__(
         self,
         *,
-        account_id: str,
         bucket_name: str,
+        endpoint_url: str,
+        region_name: str,
         access_key_id: str,
         secret_access_key: str,
         client: object | None = None,
     ) -> None:
         self.bucket_name = bucket_name
-        self.endpoint_url = f"https://{account_id}.r2.cloudflarestorage.com"
+        self.endpoint_url = endpoint_url.rstrip("/")
+        self.region_name = region_name
         if client is not None:
             self._client = client
         else:
@@ -122,8 +128,11 @@ class R2ObjectStorage:
                 endpoint_url=self.endpoint_url,
                 aws_access_key_id=access_key_id,
                 aws_secret_access_key=secret_access_key,
-                region_name="auto",
-                config=Config(signature_version="s3v4"),
+                region_name=self.region_name,
+                config=Config(
+                    signature_version="s3v4",
+                    s3={"addressing_style": "path"},
+                ),
             )
 
     def put_file(self, local_path: Path, object_key: str, *, content_type: str | None = None) -> None:
@@ -162,27 +171,29 @@ class R2ObjectStorage:
 
 
 def get_object_storage(app_settings: Settings | None = None) -> ObjectStorage:
-    """Return configured ObjectStorage (`local` default or `r2`)."""
+    """Return configured ObjectStorage (`local` default or `neon`)."""
     cfg = app_settings or get_settings()
-    if cfg.storage_backend == "r2":
+    if cfg.storage_backend == "neon":
         missing = [
             name
             for name, val in (
-                ("R2_ACCOUNT_ID", cfg.r2_account_id),
-                ("R2_BUCKET_NAME", cfg.r2_bucket_name),
-                ("R2_ACCESS_KEY_ID", cfg.r2_access_key_id),
-                ("R2_SECRET_ACCESS_KEY", cfg.r2_secret_access_key),
+                ("NEON_STORAGE_BUCKET", cfg.neon_storage_bucket),
+                ("AWS_ENDPOINT_URL_S3", cfg.aws_endpoint_url_s3),
+                ("AWS_REGION", cfg.aws_region),
+                ("AWS_ACCESS_KEY_ID", cfg.aws_access_key_id),
+                ("AWS_SECRET_ACCESS_KEY", cfg.aws_secret_access_key),
             )
             if not val or not val.strip()
         ]
         if missing:
             raise ValueError(
-                "STORAGE_BACKEND=r2 requires environment variables: " + ", ".join(missing)
+                "STORAGE_BACKEND=neon requires environment variables: " + ", ".join(missing)
             )
-        return R2ObjectStorage(
-            account_id=cfg.r2_account_id.strip(),  # type: ignore[union-attr]
-            bucket_name=cfg.r2_bucket_name.strip(),  # type: ignore[union-attr]
-            access_key_id=cfg.r2_access_key_id.strip(),  # type: ignore[union-attr]
-            secret_access_key=cfg.r2_secret_access_key.strip(),  # type: ignore[union-attr]
+        return NeonObjectStorage(
+            bucket_name=cfg.neon_storage_bucket.strip(),  # type: ignore[union-attr]
+            endpoint_url=cfg.aws_endpoint_url_s3.strip(),  # type: ignore[union-attr]
+            region_name=cfg.aws_region.strip(),
+            access_key_id=cfg.aws_access_key_id.strip(),  # type: ignore[union-attr]
+            secret_access_key=cfg.aws_secret_access_key.strip(),  # type: ignore[union-attr]
         )
     return LocalObjectStorage(cfg.resolve_path(cfg.data_dir))

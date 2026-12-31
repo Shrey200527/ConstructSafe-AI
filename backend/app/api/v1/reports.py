@@ -92,7 +92,7 @@ def generate_report(
             data=data,
             storage_dir=storage_dir,
         )
-        if app_settings.storage_backend == "r2":
+        if app_settings.storage_backend == "neon":
             local_report = resolve_report_path(storage_dir, stored.storage_filename)
             get_object_storage(app_settings).put_file(
                 local_report,
@@ -253,9 +253,13 @@ def download_report(
         )
 
     storage_dir = app_settings.resolve_path(app_settings.report_storage_dir)
-    if app_settings.storage_backend == "r2":
+    cleanup_dir = None
+    if app_settings.storage_backend == "neon":
+        import shutil
         import tempfile
         from pathlib import Path
+
+        from starlette.background import BackgroundTask
 
         object_key = f"processed/reports/{report.storage_filename}"
         storage = get_object_storage(app_settings)
@@ -267,7 +271,12 @@ def download_report(
                 details={},
             )
         tmp_dir = Path(tempfile.mkdtemp(prefix="constructsafe_rpt_"))
-        file_path = storage.download_file(object_key, tmp_dir / Path(report.storage_filename).name)
+        try:
+            file_path = storage.download_file(object_key, tmp_dir / Path(report.storage_filename).name)
+        except Exception:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise
+        cleanup_dir = BackgroundTask(shutil.rmtree, tmp_dir, ignore_errors=True)
     else:
         try:
             file_path = resolve_report_path(storage_dir, report.storage_filename)
@@ -296,4 +305,5 @@ def download_report(
         path=file_path,
         media_type=media_type,
         filename=download_name,
+        background=cleanup_dir,
     )
