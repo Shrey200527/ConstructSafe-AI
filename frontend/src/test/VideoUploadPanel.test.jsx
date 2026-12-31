@@ -90,4 +90,31 @@ describe('VideoUploadPanel', () => {
     expect(screen.getByText('second.mp4')).toBeInTheDocument()
     expect(onUploadAccepted).not.toHaveBeenCalled()
   })
+
+  it('updates displayed status from QUEUED to live polled activeJobStatus', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        video_id: 'vid-12345678',
+        job_id: 'job-12345678',
+        source_filename: 'site.mp4',
+        status: 'QUEUED',
+      }),
+    })
+
+    const { container, rerender } = render(<VideoUploadPanel activeJobStatus={null} />)
+    const input = container.querySelector('input[type="file"]')
+    await user.upload(input, new File(['abc'], 'site.mp4', { type: 'video/mp4' }))
+    await user.click(screen.getByRole('button', { name: 'Upload video' }))
+
+    expect(await screen.findByText(/job job-12345678 is QUEUED\./i)).toBeInTheDocument()
+
+    rerender(<VideoUploadPanel activeJobStatus="RUNNING" />)
+    expect(screen.getByText(/job job-12345678 is RUNNING\./i)).toBeInTheDocument()
+
+    rerender(<VideoUploadPanel activeJobStatus="COMPLETED" />)
+    expect(screen.getByText(/job job-12345678 is COMPLETED\./i)).toBeInTheDocument()
+    expect(screen.getByText(/job job-1234… · COMPLETED/i)).toBeInTheDocument()
+  })
 })
