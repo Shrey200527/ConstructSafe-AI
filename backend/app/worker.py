@@ -37,6 +37,7 @@ from .db.models import (
 )
 from .db.session import get_session_factory
 from .services.job_result_persistence import persist_finalized_results
+from .services.object_storage import get_object_storage
 
 logger = logging.getLogger("constructsafe.worker")
 
@@ -431,26 +432,54 @@ def process_claimed_job(
         storage_path = video.storage_path
         active_zones = _load_active_ai_zones(db)
 
-    upload_dir = app_settings.resolve_path(app_settings.video_upload_dir)
-    try:
-        video_path = _resolve_video_path(upload_dir, storage_path)
-    except ValueError as exc:
-        _mark_job_failed(
-            session_factory,
-            job_id,
-            error_code="INVALID_VIDEO_PATH",
-            error_message=str(exc),
-        )
-        return False
+    temp_input_path: Path | None = None
+    if app_settings.storage_backend == "r2":
+        import tempfile
 
-    if not video_path.is_file():
-        _mark_job_failed(
-            session_factory,
-            job_id,
-            error_code="VIDEO_FILE_MISSING",
-            error_message="Uploaded video file was not found in server storage.",
-        )
-        return False
+        storage = get_object_storage(app_settings)
+        object_key = f"raw/uploads/{storage_path}"
+        if not storage.object_exists(object_key):
+            _mark_job_failed(
+                session_factory,
+                job_id,
+                error_code="VIDEO_FILE_MISSING",
+                error_message="Uploaded video file was not found in object storage.",
+            )
+            return False
+        tmp_dir = Path(tempfile.mkdtemp(prefix=f"cs_worker_{job_id.hex[:8]}_"))
+        temp_input_path = tmp_dir / Path(storage_path).name
+        try:
+            storage.download_file(object_key, temp_input_path)
+        except Exception as exc:
+            _mark_job_failed(
+                session_factory,
+                job_id,
+                error_code="VIDEO_DOWNLOAD_FAILED",
+                error_message=_sanitize_error_message(exc),
+            )
+            return False
+        video_path = temp_input_path
+    else:
+        upload_dir = app_settings.resolve_path(app_settings.video_upload_dir)
+        try:
+            video_path = _resolve_video_path(upload_dir, storage_path)
+        except ValueError as exc:
+            _mark_job_failed(
+                session_factory,
+                job_id,
+                error_code="INVALID_VIDEO_PATH",
+                error_message=str(exc),
+            )
+            return False
+
+        if not video_path.is_file():
+            _mark_job_failed(
+                session_factory,
+                job_id,
+                error_code="VIDEO_FILE_MISSING",
+                error_message="Uploaded video file was not found in server storage.",
+            )
+            return False
 
     if app_settings.ai_model_weights is None:
         _mark_job_failed(
@@ -547,6 +576,21 @@ def process_claimed_job(
             stage="PERSISTING",
             progress_pct=90.0,
         )
+        if app_settings.storage_backend == "r2":
+            storage = get_object_storage(app_settings)
+            storage.put_file(
+                detections_path,
+                f"processed/jobs/{job_id}/detections.json",
+                content_type="application/json",
+            )
+            annotated_out = outputs.get("annotated.mp4")
+            if annotated_out is not None and Path(annotated_out).is_file():
+                storage.put_file(
+                    Path(annotated_out),
+                    f"processed/jobs/{job_id}/annotated.mp4",
+                    content_type="video/mp4",
+                )
+
         _persist_results_atomically(
             session_factory,
             job_id=job_id,
@@ -564,6 +608,11 @@ def process_claimed_job(
             error_message=_sanitize_error_message(exc),
         )
         return False
+    finally:
+        if temp_input_path is not None:
+            import shutil
+
+            shutil.rmtree(temp_input_path.parent, ignore_errors=True)
 
 
 def run_once(

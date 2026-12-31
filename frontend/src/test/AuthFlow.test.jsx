@@ -43,7 +43,7 @@ describe('JWT authentication and role-based UI', () => {
       loginResponse: { ok: true, status: 200, json: async () => ({}) },
     })
 
-    render(<App />)
+    render(<App demoMode={false} />)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(screen.getByRole('alert')).toHaveTextContent(/valid email address/i)
     expect(fetchSpy).not.toHaveBeenCalledWith(
@@ -62,7 +62,7 @@ describe('JWT authentication and role-based UI', () => {
       },
     })
 
-    render(<App />)
+    render(<App demoMode={false} />)
     await user.type(screen.getByLabelText(/Email address/i), 'bad@constructsafe.test')
     await user.type(screen.getByLabelText(/Password/i), 'wrong')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -92,7 +92,7 @@ describe('JWT authentication and role-based UI', () => {
       },
     })
 
-    render(<App />)
+    render(<App demoMode={false} />)
     await user.type(screen.getByLabelText(/Email address/i), 'elena@constructsafe.test')
     await user.type(screen.getByLabelText(/Password/i), 'StrongPass123!')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -140,7 +140,7 @@ describe('JWT authentication and role-based UI', () => {
       }),
     })
 
-    render(<App />)
+    render(<App demoMode={false} />)
     await user.type(screen.getByLabelText(/Email address/i), 'elena@constructsafe.test')
     await user.type(screen.getByLabelText(/Password/i), 'StrongPass123!')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
@@ -170,7 +170,7 @@ describe('JWT authentication and role-based UI', () => {
       },
     })
 
-    render(<App />)
+    render(<App demoMode={false} />)
     await user.type(screen.getByLabelText(/Email address/i), 'sam@constructsafe.test')
     await user.type(screen.getByLabelText(/Password/i), 'StrongPass123!')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))

@@ -30,6 +30,7 @@ from ...schemas.reports import (
     ReportStatus,
     ReportType,
 )
+from ...services.object_storage import get_object_storage
 from ...services.report_generator import (
     collect_report_data,
     generate_and_store_report,
@@ -91,6 +92,14 @@ def generate_report(
             data=data,
             storage_dir=storage_dir,
         )
+        if app_settings.storage_backend == "r2":
+            local_report = resolve_report_path(storage_dir, stored.storage_filename)
+            get_object_storage(app_settings).put_file(
+                local_report,
+                f"processed/reports/{stored.storage_filename}",
+                content_type=stored.content_type,
+            )
+            local_report.unlink(missing_ok=True)
         now = utc_now()
         report = Report(
             id=report_id,
@@ -244,23 +253,39 @@ def download_report(
         )
 
     storage_dir = app_settings.resolve_path(app_settings.report_storage_dir)
-    try:
-        file_path = resolve_report_path(storage_dir, report.storage_filename)
-    except ValueError as exc:
-        raise AppAPIError(
-            status_code=400,
-            code="INVALID_REPORT_PATH",
-            message="Report file path validation failed.",
-            details={},
-        ) from exc
+    if app_settings.storage_backend == "r2":
+        import tempfile
+        from pathlib import Path
 
-    if not file_path.is_file():
-        raise AppAPIError(
-            status_code=404,
-            code="REPORT_FILE_MISSING",
-            message=f"Stored file for report '{report_id}' could not be found.",
-            details={},
-        )
+        object_key = f"processed/reports/{report.storage_filename}"
+        storage = get_object_storage(app_settings)
+        if not storage.object_exists(object_key):
+            raise AppAPIError(
+                status_code=404,
+                code="REPORT_FILE_MISSING",
+                message=f"Stored file for report '{report_id}' could not be found in object storage.",
+                details={},
+            )
+        tmp_dir = Path(tempfile.mkdtemp(prefix="constructsafe_rpt_"))
+        file_path = storage.download_file(object_key, tmp_dir / Path(report.storage_filename).name)
+    else:
+        try:
+            file_path = resolve_report_path(storage_dir, report.storage_filename)
+        except ValueError as exc:
+            raise AppAPIError(
+                status_code=400,
+                code="INVALID_REPORT_PATH",
+                message="Report file path validation failed.",
+                details={},
+            ) from exc
+
+        if not file_path.is_file():
+            raise AppAPIError(
+                status_code=404,
+                code="REPORT_FILE_MISSING",
+                message=f"Stored file for report '{report_id}' could not be found.",
+                details={},
+            )
 
     ext = "pdf" if report.output_format == "PDF" else "csv"
     download_name = f"constructsafe-{report.report_type.lower()}-{report.id.hex[:8]}.{ext}"

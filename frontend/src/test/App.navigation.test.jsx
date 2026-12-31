@@ -13,69 +13,31 @@ const PAGES = [
   { nav: 'Settings', heading: 'Settings' },
 ]
 
-async function signInAs(user, role = 'SAFETY_OFFICER') {
-  const emailInput = await screen.findByLabelText(/Email address/i)
-  await user.type(emailInput, 'officer@constructsafe.test')
-  await user.type(screen.getByLabelText(/Password/i), 'StrongPass123!')
-  await user.click(screen.getByRole('button', { name: 'Sign in' }))
-  await screen.findByRole('button', { name: 'Sign out' })
-  return role
-}
-
-function mockAuthenticatedFetch(role = 'SAFETY_OFFICER') {
-  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-    const target = String(url)
-    if (target.endsWith('/api/v1/auth/login')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          access_token: 'test-jwt-token',
-          token_type: 'bearer',
-          expires_in: 1800,
-          user: {
-            id: '00000000-0000-0000-0000-000000000001',
-            full_name: 'Test User',
-            email: 'officer@constructsafe.test',
-            role,
-            is_active: true,
-          },
-        }),
-      }
-    }
-    if (target.endsWith('/api/v1/auth/logout')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ message: 'Signed out.' }),
-      }
-    }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
-    }
+function mockEmptyBackendFetch() {
+  return vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({ items: [], total: 0, limit: 50, offset: 0 }),
   })
 }
 
-describe('App navigation and unsaved-form guard', () => {
-  it('provides a skip-to-main-content link targeting #main-content', async () => {
-    const user = userEvent.setup()
-    mockAuthenticatedFetch()
+describe('App navigation and unsaved-form guard (login-free V1 startup)', () => {
+  it('opens directly on Overview without LoginPage and provides a skip link', () => {
+    mockEmptyBackendFetch()
 
-    render(<App />)
-    await signInAs(user)
+    render(<App demoMode />)
+    expect(screen.queryByRole('heading', { level: 1, name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
     const skipLink = screen.getByRole('link', { name: 'Skip to main content' })
     expect(skipLink).toHaveAttribute('href', '#main-content')
     expect(document.getElementById('main-content')).toBeInTheDocument()
   })
 
-  it('navigates across all seven sidebar pages and marks active page', async () => {
+  it('navigates across all seven sidebar pages and marks active page without login', async () => {
     const user = userEvent.setup()
-    mockAuthenticatedFetch()
+    mockEmptyBackendFetch()
 
-    render(<App />)
-    await signInAs(user)
+    render(<App demoMode />)
     for (const page of PAGES) {
       const navButton = screen.getByRole('button', { name: page.nav })
       await user.click(navButton)
@@ -86,11 +48,10 @@ describe('App navigation and unsaved-form guard', () => {
 
   it('guards sidebar navigation when ZoneForm is dirty and respects cancel/confirm', async () => {
     const user = userEvent.setup()
-    mockAuthenticatedFetch()
+    mockEmptyBackendFetch()
     const confirmSpy = vi.spyOn(window, 'confirm')
 
-    render(<App />)
-    await signInAs(user)
+    render(<App demoMode />)
     await user.click(screen.getByRole('button', { name: 'Zone Configuration' }))
     await user.click(screen.getByRole('button', { name: 'Create Zone' }))
 

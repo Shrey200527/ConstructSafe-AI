@@ -23,6 +23,7 @@ from ...schemas.videos import (
     VideoUploadLinks,
     VideoUploadResponse,
 )
+from ...services.object_storage import get_object_storage
 from ...services.video_storage import delete_uploaded_file, stream_upload_to_disk
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -82,6 +83,15 @@ async def upload_video(
     )
 
     try:
+        if app_settings.storage_backend == "r2":
+            storage = get_object_storage(app_settings)
+            storage.put_file(
+                stored.absolute_path,
+                f"raw/uploads/{stored.storage_filename}",
+                content_type=stored.content_type,
+            )
+            delete_uploaded_file(stored.absolute_path)
+
         db.add(video)
         db.add(job)
         db.commit()
@@ -90,6 +100,13 @@ async def upload_video(
     except Exception as exc:
         db.rollback()
         delete_uploaded_file(stored.absolute_path)
+        if app_settings.storage_backend == "r2":
+            try:
+                get_object_storage(app_settings).delete_object(
+                    f"raw/uploads/{stored.storage_filename}"
+                )
+            except Exception:
+                pass
         raise AppAPIError(
             status_code=500,
             code="INTERNAL_ERROR",
@@ -301,4 +318,86 @@ def get_video(
         uploaded_at=video.uploaded_at,
         latest_job=latest_job,
         summary=summary,
+    )
+
+
+@router.get(
+    "/{video_id}/annotated",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_roles("ADMIN", "SAFETY_OFFICER", "VIEWER"))],
+)
+def get_annotated_video(
+    video_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    app_settings: Annotated[Settings, Depends(get_settings)],
+):
+    """Return a time-limited signed URL (R2) or stream local `annotated.mp4`."""
+    from fastapi.responses import FileResponse, JSONResponse
+
+    video = db.get(Video, video_id)
+    if video is None:
+        raise AppAPIError(
+            status_code=404,
+            code="VIDEO_NOT_FOUND",
+            message=f"Video '{video_id}' was not found.",
+            details={},
+        )
+
+    latest_job_row = db.execute(
+        select(ProcessingJob)
+        .where(
+            ProcessingJob.video_id == video_id,
+            ProcessingJob.status == "COMPLETED",
+        )
+        .order_by(ProcessingJob.created_at.desc(), ProcessingJob.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if latest_job_row is None:
+        raise AppAPIError(
+            status_code=404,
+            code="ANNOTATED_VIDEO_NOT_FOUND",
+            message="No completed processing job exists for this video.",
+            details={},
+        )
+
+    if app_settings.storage_backend == "r2":
+        storage = get_object_storage(app_settings)
+        object_key = f"processed/jobs/{latest_job_row.id}/annotated.mp4"
+        if not storage.object_exists(object_key):
+            raise AppAPIError(
+                status_code=404,
+                code="ANNOTATED_VIDEO_NOT_FOUND",
+                message="Annotated video artifact is not stored in object storage.",
+                details={},
+            )
+        url = storage.presigned_get_url(
+            object_key,
+            expires_in=app_settings.r2_presigned_url_expires_sec,
+        )
+        return JSONResponse({"video_id": str(video_id), "job_id": str(latest_job_row.id), "url": url})
+
+    job_root = app_settings.resolve_path(app_settings.worker_output_dir) / str(latest_job_row.id)
+    candidates = sorted(job_root.glob("attempt_*/annotated.mp4")) if job_root.is_dir() else []
+    if not candidates:
+        raise AppAPIError(
+            status_code=404,
+            code="ANNOTATED_VIDEO_NOT_FOUND",
+            message="Annotated video artifact was not found on local storage.",
+            details={},
+        )
+    target = candidates[-1].resolve()
+    try:
+        target.relative_to(job_root.resolve())
+    except ValueError as exc:
+        raise AppAPIError(
+            status_code=400,
+            code="INVALID_VIDEO_PATH",
+            message="Annotated video path validation failed.",
+            details={},
+        ) from exc
+
+    return FileResponse(
+        path=target,
+        media_type="video/mp4",
+        filename=f"annotated-{video_id.hex[:8]}.mp4",
     )
